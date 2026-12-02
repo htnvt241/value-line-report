@@ -26,6 +26,7 @@ const DUR = {
   dep: ['DepreciationDepletionAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'DepreciationAndAmortization', 'Depreciation'],
   dps: ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid'],
   wShares: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfSharesOutstandingBasic'],
+  buyback: ['PaymentsForRepurchaseOfCommonStock'],
 };
 const INST = {
   assets: ['Assets'],
@@ -37,6 +38,9 @@ const INST = {
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
   ltDebt: ['LongTermDebtNoncurrent', 'LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations'],
   sharesOut: ['CommonStockSharesOutstanding'],
+  // 盈再表用：固定資產＋長期投資
+  ppe: ['PropertyPlantAndEquipmentNet', 'PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization'],
+  ltInv: ['LongTermInvestments', 'MarketableSecuritiesNoncurrent', 'AvailableForSaleSecuritiesDebtSecuritiesNoncurrent', 'EquityMethodInvestments'],
 };
 
 function factsOf(gaap, concept) {
@@ -116,16 +120,35 @@ function adjustSplits(rows) {
   }
 }
 
+// 近 11 年日股價（Yahoo 的收盤價、配息都已按分割調整）＋除息、分割事件
+async function loadUSDaily(sym) {
+  const j = await getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=10y&interval=1d&events=div%7Csplit`);
+  const res = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!res) return null;
+  const d10 = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+  const qd = res.indicators.quote[0];
+  const daily = [];
+  (res.timestamp || []).forEach((t, i) => { if (qd.close[i] > 0) daily.push([d10(t), +qd.close[i].toFixed(4)]); });
+  const ev = res.events || {};
+  const divEvents = [
+    ...Object.values(ev.dividends || {}).map((d) => ({ date: d10(d.date), cash: d.amount, ratio: 1 })),
+    // 分割只做標示（價格、配息已調整過，不再乘倍數）
+    ...Object.values(ev.splits || {}).map((s) => ({ date: d10(s.date), cash: 0, ratio: 1, split: `${s.numerator}:${s.denominator}` })),
+  ].sort((a, b) => (a.date < b.date ? -1 : 1));
+  return { daily, divEvents };
+}
+
 export async function loadUS(input) {
   const sym = input.toUpperCase().replace(/\./g, '-');
   const tickers = await getJSON('/sec/tickers');
   const hit = Object.values(tickers).find((t) => t.ticker.toUpperCase() === sym);
   if (!hit) throw new Error(`在 SEC 名單裡找不到 ${input}。請確認是美股代號（例如 AAPL、MSFT）。`);
   const cik = String(hit.cik_str).padStart(10, '0');
-  const [factsJ, subs, chart] = await Promise.all([
+  const [factsJ, subs, chart, dchart] = await Promise.all([
     getJSON(`/sec/facts/CIK${cik}`),
     getJSON(`/sec/submissions/CIK${cik}`).catch(() => ({})),
     getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=max&interval=1mo&events=div`).catch(() => null),
+    loadUSDaily(sym).catch(() => null),
   ]);
   const gaap = (factsJ.facts && factsJ.facts['us-gaap']) || {};
   const dei = (factsJ.facts && factsJ.facts.dei) || {};
@@ -219,6 +242,8 @@ export async function loadUS(input) {
     assets: inst.assets, liab: inst.liab, equity: inst.equity, curA: inst.curA, curL: inst.curL,
     cash: inst.cash, ltDebt: inst.ltDebt,
     shares: isNum(dur.wShares) ? dur.wShares : inst.sharesOut,
+    buyback: dur.buyback,
+    ltAssets: isNum(inst.ppe) || isNum(inst.ltInv) ? (inst.ppe || 0) + (inst.ltInv || 0) : null,
   });
 
   const quarters = [];
@@ -266,7 +291,10 @@ export async function loadUS(input) {
   if (lastShares && quarters.length) { quarters[quarters.length - 1].sharesOut = lastShares.val; fixShareScale(quarters); }
 
   const startYear = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
+  const lastFiled = (subs.filings && subs.filings.recent && subs.filings.recent.filingDate || [])
+    .filter((d, i) => /^10-[KQ]/.test(subs.filings.recent.form[i])).sort().pop() || null;
   return {
+    ...(dchart || { daily: [], divEvents: [] }), priceSplitAdjusted: true, lastFiled,
     market: 'US', ticker: sym, cik, name: factsJ.entityName || subs.name || sym,
     industry: subs.sicDescription || '', sic: subs.sic ? +subs.sic : null, exchange: (subs.exchanges || [])[0] || '',
     currency: 'USD', moneyUnit: 'mil',
@@ -278,4 +306,35 @@ export async function loadUS(input) {
     fiscalYearEnd: subs.fiscalYearEnd || '',
     notes: ['資料來源：SEC EDGAR（XBRL 財報）、Yahoo Finance（股價）。', '第 4 季數字＝全年減前三季；現金流量為累計數相減。', '會計年度以年度結束日所在年份標示（例如 Apple 2026 年 9 月結束的年度＝FY2026）。'],
   };
+}
+
+// ===== 快取檢查：SEC 上有沒有比快取更新的 10-K／10-Q =====
+export async function probeUS(stock) {
+  const subs = await getJSON(`/sec/submissions/CIK${stock.cik}`);
+  const r = subs.filings && subs.filings.recent;
+  if (!r) return false;
+  const latest = r.filingDate.filter((d, i) => /^10-[KQ]/.test(r.form[i])).sort().pop() || null;
+  return !!latest && !!stock.lastFiled && latest <= stock.lastFiled;
+}
+// 重抓股價（日、月）與配息
+export async function refreshUSPrice(stock) {
+  const sym = stock.ticker;
+  const [d, chart] = await Promise.all([
+    loadUSDaily(sym),
+    getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=2y&interval=1mo&events=div`).catch(() => null),
+  ]);
+  if (d) { stock.daily = d.daily; stock.divEvents = d.divEvents; }
+  const res = chart && chart.chart && chart.chart.result && chart.chart.result[0];
+  if (res) {
+    const qd = res.indicators.quote[0];
+    (res.timestamp || []).forEach((t, i) => {
+      if (!(qd.close[i] > 0)) return;
+      const dt = new Date(t * 1000).toISOString().slice(0, 10), ym = dt.slice(0, 7);
+      const row = { ym, date: dt, close: qd.close[i], high: qd.high[i], low: qd.low[i] };
+      const k = stock.monthly.findIndex((m) => m.ym === ym);
+      if (k >= 0) stock.monthly[k] = row; else stock.monthly.push(row);
+    });
+    stock.price = res.meta.regularMarketPrice;
+    stock.priceDate = new Date(res.meta.regularMarketTime * 1000).toISOString().slice(0, 10);
+  }
 }
