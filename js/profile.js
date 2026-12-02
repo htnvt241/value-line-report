@@ -84,6 +84,7 @@ export async function loadProfile(stock, force) {
     if (y.desc) {
       p.en = y.desc;
       try { p.zh = await translate(y.desc); } catch (e) { p.trErr = true; }
+      if (stock.market === 'US' && stock.industry) { try { p.industryZh = await translate(stock.industry); } catch {} }
     }
   } catch (e) { p.yErr = true; retry = true; }
   // 有抓到東西、而且不是暫時失敗才存起來
@@ -98,7 +99,7 @@ export function profileHTML(stock, p) {
   if (b) {
     if (b.industry) h += `<div><b>產業別：</b>${esc(b.industry)}</div>`;
     if (b.business) h += `<div><b>主要經營業務：</b>${esc(b.business)}</div>`;
-  } else if (stock.industry) h += `<div><b>產業：</b>${esc(stock.industry)}</div>`;
+  } else if (stock.industry) h += `<div><b>產業：</b>${esc(p.industryZh || stock.industry)}</div>`;
   if (p.zh) h += `<p>${esc(p.zh)}</p>`;
   else if (p.en) h += `<p class="muted">（翻譯暫時無法使用，先顯示英文）</p><p>${esc(p.en)}</p>`;
   if (b && (b.established || b.address)) {
