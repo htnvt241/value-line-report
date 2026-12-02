@@ -10,6 +10,8 @@
 //   /mops/list?id=2330&year=115      → 公開資訊觀測站 某公司某年度重大訊息清單（快取 6 小時）
 //   /mops/detail?id=2330&date=1150106&sn=1&kind=sii → 單則重大訊息內容（快取 30 天）
 //   /news?q=...&lang=en|zh           → 新聞搜尋 RSS（Google News；失敗時改用 Bing News）（快取 6 小時）
+//   /mops/basic?id=2330              → 公開資訊觀測站 公司基本資料（成立日期、地址、主要經營業務…）（快取 30 天）
+//   /yahoo/profile/2330.TW           → Yahoo Finance 公司簡介（英文 Description）（找到才快取 30 天）
 
 // SEC 規定要附上聯絡資訊的 User-Agent。可在 Cloudflare 後台設定變數 SEC_UA 覆蓋。
 const DEFAULT_UA = 'value-line-report (personal research site) contact@example.com';
@@ -51,6 +53,14 @@ function route(url) {
     if (!/^[0-9A-Z]{4,6}$/.test(id) || !/^\d{7}$/.test(date) || !/^\d{1,3}$/.test(sn) || !/^[a-z]{2,6}$/.test(kind)) return null;
     return { ...mopsReq('t05st01_detail', { serialNumber: sn, enterDate: date, marketKind: kind, companyId: id }), ttl: 2592000, key: `mops-detail-${id}-${date}-${sn}-${kind}` };
   }
+  if (p === '/mops/basic') {
+    const id = q.get('id') || '';
+    if (!/^[0-9A-Z]{4,6}$/.test(id)) return null;
+    return { ...mopsReq('t05st03', { companyId: id }), ttl: 2592000, key: `mops-basic-${id}` };
+  }
+  if ((m = p.match(/^\/yahoo\/profile\/([A-Za-z0-9.\-]{1,15})$/))) {
+    return { yprofile: true, sym: m[1], ttl: 2592000, key: `yprofile-${m[1].toUpperCase()}` };
+  }
   if (p === '/news') {
     const s = (q.get('q') || '').slice(0, 500), lang = q.get('lang') === 'zh' ? 'zh' : 'en';
     if (!s) return null;
@@ -77,6 +87,24 @@ async function fetchNews(r) {
   return { ok: false };
 }
 
+// Yahoo Finance 公司簡介頁：取出 Description 段落（偶爾頁面少這段，重試一次）
+const decodeHtml = (t) => t.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
+async function fetchYahooProfile(sym) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const res = await fetch(`https://finance.yahoo.com/quote/${encodeURIComponent(sym)}/profile/`, { headers: { 'User-Agent': BROWSER_UA, 'Accept': 'text/html' } });
+      if (res.status === 404) return { found: false };
+      if (!res.ok) continue;
+      const t = await res.text();
+      const m = t.match(/data-testid="description"[\s\S]*?<p>([\s\S]*?)<\/p>/);
+      if (m && decodeHtml(m[1]).length > 20) return { found: true, desc: decodeHtml(m[1]) };
+      if (/Symbol Lookup/.test(t.slice(0, 3000))) return { found: false };
+    } catch {}
+  }
+  return { found: false, retry: true };
+}
+
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 export default {
@@ -85,7 +113,7 @@ export default {
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS });
 
     const url = new URL(request.url);
-    if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'value-line-report worker', version: 2 });
+    if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'value-line-report worker', version: 3 });
     const r = route(url);
     if (!r) return new Response('Not found', { status: 404, headers: CORS });
 
@@ -99,7 +127,12 @@ export default {
     }
 
     let body, extra = {};
-    if (r.news) {
+    if (r.yprofile) {
+      const y = await fetchYahooProfile(r.sym);
+      // 沒找到就不快取（之後還會再試）
+      if (!y.found) return json({ desc: null, retry: !!y.retry });
+      body = JSON.stringify({ desc: y.desc });
+    } else if (r.news) {
       const n = await fetchNews(r);
       if (!n.ok) return json({ error: 'news upstream failed' }, 502);
       body = n.body; extra['X-News-Source'] = n.source;
