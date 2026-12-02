@@ -149,7 +149,12 @@ export async function loadUS(input) {
     }
   }
   const fiscal = [...fyMap.values()].sort((a, b) => a.fy - b.fy);
-  if (!fiscal.length) throw new Error('SEC 資料裡找不到年度財報。');
+  if (!fiscal.length) {
+    const anyQ = D.revenue.length || D.netIncome.length;
+    throw new Error(anyQ
+      ? `${input} 在 SEC 的申報主體只有不到一年的資料，通常是公司剛重組、改由新的母公司申報（例如 2026 年的 ExxonMobil），舊年度的財報在原本的主體名下，目前無法自動銜接。`
+      : 'SEC 資料裡找不到年度財報。');
+  }
   // 尚未結束的當前年度
   const lastFY = fiscal[fiscal.length - 1];
   const curStart = addDays(lastFY.end, 1);
@@ -250,7 +255,8 @@ export async function loadUS(input) {
   for (const a of annual) {
     if (!isNum(a.dps)) {
       const ds = yDivs.filter((d) => d.date >= a.start && d.date <= a.end);
-      a.dps = ds.length ? ds.reduce((s, d) => s + d.amount, 0) : (yDivs.length && a.start >= yDivs[0].date.slice(0, 4) ? 0 : null);
+      // Yahoo 抓的是全部歷史配息；有抓到股價資料、該年度卻沒有配息紀錄，就是當年沒配息（例如 Amazon、Tesla）
+      a.dps = ds.length ? ds.reduce((s, d) => s + d.amount, 0) : (monthly.length && a.start >= monthly[0].date ? 0 : null);
     }
   }
   // 最新流通股數
