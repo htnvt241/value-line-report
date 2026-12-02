@@ -15,7 +15,7 @@ let current = null;
 // 同一支股票 4 小時內再查（例如按 F5 重新整理）就用瀏覽器裡存的資料，不再向資料來源要
 const CACHE_HOURS = 4;
 async function cachedLoad(mk, id, loader) {
-  const key = `rpt10:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
+  const key = `rpt11:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
   try {
     const o = JSON.parse(localStorage.getItem(key));
     if (o && Date.now() - o.t < CACHE_HOURS * 3600000) return o.d;

@@ -144,6 +144,8 @@ export async function loadUS(input) {
     for (const f of D[k]) {
       const len = daysBetween(f.start, f.end);
       if (len < 350 || len > 380) continue;
+      // 只採用年報（10-K）裡的全年數字；季報裡的「近十二個月」數字（例如 Amazon 揭露的 TTM 現金流）不能當成會計年度
+      if (!(f.fp === 'FY' && /^10-K/.test(f.form || ''))) continue;
       const label = fyLabel(f.end);
       if (!fyMap.has(label)) fyMap.set(label, { fy: label, start: f.start, end: f.end });
     }
