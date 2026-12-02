@@ -94,6 +94,8 @@ export async function loadTW(id, token) {
       dps: null,
     };
   });
+  // 台股報表會省略金額為 0 的科目：有營業現金流、卻沒有「取得不動產廠房設備」這行（例如營建業），資本支出視為 0
+  for (const q of quarters) if (isNum(q.ocf) && !isNum(q.capex) && CFm.has(q.end)) q.capex = 0;
   // 股數缺的話用 淨利 ÷ EPS 估
   for (const q of quarters) {
     if (!isNum(q.shares) && isNum(q.netIncome) && isNum(q.eps) && q.eps !== 0) q.shares = q.netIncome / q.eps;
