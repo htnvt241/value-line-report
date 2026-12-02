@@ -33,18 +33,20 @@ const SUB = {
 // --- 台股：觀測站重大訊息「主旨」 ---
 const TW_ROLE = /(董事長|總經理|執行長|財務主管|會計主管|稽核主管|財務長|總裁)/g;
 function twTitle(t) {
+  t = t.replace(/副董事長|副總經理|副執行長|副總裁/g, '副職');  // 副董事長、副總經理不算
+  const other = /代.{0,12}子公司|^.{0,6}代\S{1,40}?公告/.test(t);   // 代子公司、代其他公司公告
   if (/(變更|更換).{0,6}會計師|會計師.{0,6}(變更|更換)/.test(t)) return { sub: 'auditor', level: 1, detail: 'auditor' };
   if (/重編/.test(t) && /財務(報告|報表)|財報/.test(t)) return { sub: 'restate', level: 2 };
-  if (/更正/.test(t) && /財務(報告|報表)|財報/.test(t)) return { sub: 'restate', level: 1 };
+  // 「更正」財報多半是更正頁次、附註、iXBRL 等小錯，不列入；只有「重編」才算
   if (/(未能?於|無法於|未能如期|無法如期).{0,20}(公告|申報|公布)|延(後|期|遲).{0,12}(公告|申報|公布).{0,10}(財務報告|財報|年報)|(財務報告|財報|年報).{0,10}延(後|期|遲)/.test(t)) return { sub: 'late', level: 2 };
   if (/(?<!無)保留意見|無法表示意見|否定意見|(?<!無)保留結論|無法作成結論|否定結論|繼續經營.{0,10}不確定/.test(t)) return { sub: 'opinion', level: 2 };
   if (/內部控制/.test(t) && /缺失/.test(t)) return { sub: 'icw', level: 1 };
-  if (/(全額交割|變更交易方法|停止買賣|終止上市|終止上櫃|下市|下櫃)/.test(t) && !/恢復|解除|回復/.test(t)) return { sub: 'listing', level: 2 };
+  if (/(全額交割|變更交易方法|停止買賣|終止上市|終止上櫃|下市|下櫃)/.test(t) && !/恢復|解除|回復|公司債|存託憑證|GDR|權證|ETF|特別股/.test(t) && !other) return { sub: 'listing', level: 2 };
   if (/退票|存款不足|聲請重整|裁定重整|重整聲請|破產|債務違約|發生違約|違約事件|(無法|未能)如期(償還|清償|支付)/.test(t)) return { sub: 'distress', level: 2 };
-  if (/檢調|搜索|約談|起訴|羈押|偵查|背信|掏空|內線交易|違反證(券)?交(易)?法|詐欺|侵占/.test(t)) return { sub: 'probe', level: /澄清|說明.{0,4}媒體/.test(t) ? 1 : 2 };
+  if (/檢調|檢察署|地檢署|搜索|約談|起訴|羈押|偵查|背信|掏空|內線交易|違反證(券)?交(易)?法|詐欺|侵占/.test(t)) return { sub: 'probe', level: /澄清|說明.{0,4}媒體|配合|協助|員工/.test(t) ? 1 : 2 };
   if (/裁罰|罰鍰|處以罰|處分書|糾正/.test(t) || (/判決/.test(t) && /刑事|有罪|敗訴/.test(t))) return { sub: 'probe', level: 1 };
   if (/經營權/.test(t)) return { sub: 'control', level: 1 };
-  if (/異動/.test(t) && TW_ROLE.test(t) && !/代(重要)?子公司|^(本公司)?代\S{1,30}?公告/.test(t) && !/新任/.test(t)) { TW_ROLE.lastIndex = 0; return { sub: 'officer', level: 1, detail: 'officer', roles: [...new Set(t.match(TW_ROLE))] }; }
+  if (/異動/.test(t) && TW_ROLE.test(t) && !other && !/新任/.test(t)) { TW_ROLE.lastIndex = 0; return { sub: 'officer', level: 1, detail: 'officer', roles: [...new Set(t.match(TW_ROLE))] }; }
   TW_ROLE.lastIndex = 0;
   return null;
 }
@@ -394,7 +396,7 @@ function mergeEvents(items) {
 
 // ================= 對外 =================
 export async function loadGovernance(stock) {
-  const key = `gov3:${stock.market}:${stock.ticker}`;
+  const key = `gov4:${stock.market}:${stock.ticker}`;
   try { const o = JSON.parse(localStorage.getItem(key)); if (o && Date.now() - o.t < GOV.CACHE_HOURS * 3600000) return o.d; } catch {}
   const errors = [], notes = [];
   const [off, news] = await Promise.all([
