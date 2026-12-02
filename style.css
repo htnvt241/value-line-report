@@ -261,4 +261,4 @@ body.view-yrz main { max-width: 1410px; }
 
 /* 右側「還原股價／Profile」固定高度，內容較多時出現捲軸（不撐高框） */
 .ycard .ytab-body { height: 315px; overflow-y: auto; scrollbar-width: thin; }
-.ycard .ytab-body table.ytbl tr:first-child th { position: sticky; top: 0; background: #fff; z-index: 1; }
+.ycard .ytab-body table.yhist tr:first-child th { position: sticky; top: 0; background: #fff; z-index: 1; }
