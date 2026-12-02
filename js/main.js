@@ -1,15 +1,16 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021534';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021534';
-import { buildYrz, historySteps } from './yrz.js?v=202612021534';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021534';
-import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612021534';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021534';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021534';
-import { score } from './scoring.js?v=202612021534';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021534';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021534';
-import { attachSuggest } from './suggest.js?v=202612021534';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612021534';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021623';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021623';
+import { buildYrz, historySteps } from './yrz.js?v=202612021623';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021623';
+import { loadProfile, profileHTML } from './profile.js?v=202612021623';
+import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612021623';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021623';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021623';
+import { score } from './scoring.js?v=202612021623';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021623';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021623';
+import { attachSuggest } from './suggest.js?v=202612021623';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612021623';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -224,6 +225,19 @@ function fillCard(key, e) {
   c.querySelectorAll('[data-ytab]').forEach((b) => b.addEventListener('click', () => {
     c.querySelectorAll('[data-ytab]').forEach((x) => x.classList.toggle('on', x === b));
     c.querySelectorAll('[data-ybody]').forEach((x) => { x.hidden = x.dataset.ybody !== b.dataset.ytab; });
+    // Profile：第一次點開才去抓（存在瀏覽器 30 天）
+    if (b.dataset.ytab === 'profile' && !e.profileLoading) {
+      const body = c.querySelector('[data-ybody="profile"]');
+      if (e.profile) { body.innerHTML = profileHTML(e.stock, e.profile); return; }
+      e.profileLoading = true;
+      loadProfile(e.stock).then((pf) => {
+        e.profileLoading = false;
+        // 暫時失敗的不留在記憶體，下次點開再試
+        if (!pf.yErr && !pf.basicErr && !pf.trErr) e.profile = pf;
+        const cur = card(key);
+        if (cur) { const bd = cur.querySelector('[data-ybody="profile"]'); if (bd) bd.innerHTML = profileHTML(e.stock, pf); }
+      }).catch(() => { e.profileLoading = false; body.innerHTML = '<div class="muted pad">公司簡介暫時取不到，稍後再點一次。</div>'; });
+    }
   }));
   const bindDate = () => {
     const inp = c.querySelector('.buy-date');

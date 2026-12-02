@@ -262,3 +262,7 @@ body.view-yrz main { max-width: 1410px; }
 /* 右側「還原股價／Profile」固定高度，內容較多時出現捲軸（不撐高框） */
 .ycard .ytab-body { height: 315px; overflow-y: auto; scrollbar-width: thin; }
 .ycard .ytab-body table.yhist tr:first-child th { position: sticky; top: 0; background: #fff; z-index: 1; }
+
+.yprof { font-size: 13.5px; line-height: 1.75; padding: 4px 2px; }
+.yprof p { margin: 6px 0; }
+.ytabs button { padding: 7px 10px; }

@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612021534';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612021534';
+import { fmt, isNum, addDays } from './util.js?v=202612021623';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612021623';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -53,9 +53,10 @@ export function yrzCardHTML(stock, y, meta, key) {
         ${y ? `<div class="yrz-method">${method}</div>` : ''}
       </div>
       <div class="yrz-side">
-        <div class="ytabs"><button data-ytab="restore" class="on">還原股價</button><button data-ytab="profile">Profile</button></div>
+        <div class="ytabs"><button data-ytab="restore" class="on">還原股價</button><button data-ytab="basic">基本資料</button><button data-ytab="profile">Profile</button></div>
         <div class="ytab-body" data-ybody="restore">${restoreHTML(stock)}</div>
-        <div class="ytab-body" data-ybody="profile" hidden>${profileHTML(stock, y)}</div>
+        <div class="ytab-body" data-ybody="basic" hidden>${basicHTML(stock, y)}</div>
+        <div class="ytab-body" data-ybody="profile" hidden><div class="muted pad">讀取公司簡介中…</div></div>
       </div>
     </div>
     ${meta ? `<div class="fresh">${esc(meta.text)}</div>` : ''}`;
@@ -111,7 +112,7 @@ export function restoreHTML(stock, buyDate) {
   return calc + tb;
 }
 
-function profileHTML(stock, y) {
+function basicHTML(stock, y) {
   const sh = y && y.lastQ ? (isNum(y.lastQ.sharesOut) ? y.lastQ.sharesOut : y.lastQ.shares) : null;
   const cap = isNum(sh) && isNum(stock.price) ? sh * stock.price : null;
   const capTxt = !isNum(cap) ? '—' : stock.currency === 'TWD' ? `${fmt.num(cap / 1e8, 0)} 億元` : `$${fmt.num(cap / 1e9, 1)}B`;
