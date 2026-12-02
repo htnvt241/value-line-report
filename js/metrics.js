@@ -1,0 +1,121 @@
+// 把原始財報數字算成 Value Line 式的各項比率
+import { isNum, div, sub, sum, median, mean, cagr, growth } from './util.js';
+
+// 某段期間內的月股價：平均、最高、最低
+function priceStats(monthly, start, end) {
+  const ms = monthly.filter((m) => m.date >= start && m.date <= end + '~');
+  if (!ms.length) return {};
+  return {
+    avgPrice: mean(ms.map((m) => m.close)),
+    high: Math.max(...ms.map((m) => m.high).filter(isNum)),
+    low: Math.min(...ms.map((m) => m.low).filter(isNum)),
+  };
+}
+
+export function deriveRow(r) {
+  const fcf = sub(r.ocf, r.capex);
+  const cashFlow = isNum(r.netIncome) ? r.netIncome + (isNum(r.dep) ? r.dep : 0) : null;
+  return {
+    ...r,
+    revPS: div(r.revenue, r.shares),
+    cfPS: div(cashFlow, r.shares),
+    capexPS: div(r.capex, r.shares),
+    bvps: div(r.equity, r.shares),
+    grossMargin: div(r.grossProfit, r.revenue),
+    opMargin: div(r.opIncome, r.revenue),
+    netMargin: div(r.netIncome, r.revenue),
+    taxRate: div(r.tax, r.pretax),
+    workingCap: sub(r.curA, r.curL),
+    roe: div(r.netIncome, r.equity),
+    rotc: div(r.netIncome, isNum(r.equity) ? r.equity + (r.ltDebt || 0) : null),
+    payout: isNum(r.dps) && isNum(r.eps) && r.eps > 0 ? r.dps / r.eps : null,
+    retainedToEq: isNum(r.dps) && isNum(r.eps) && isNum(r.bvps ?? div(r.equity, r.shares))
+      ? div(r.eps - r.dps, div(r.equity, r.shares)) : null,
+    debtRatio: div(r.liab, r.assets),
+    currentRatio: div(r.curA, r.curL),
+    fcf,
+    fcfPS: div(fcf, r.shares),
+  };
+}
+
+export function buildAnnual(stock) {
+  const rows = stock.annual.map((a) => {
+    const d = deriveRow(a);
+    const ps = priceStats(stock.monthly, a.start, a.end);
+    d.avgPrice = ps.avgPrice; d.high = ps.high; d.low = ps.low;
+    d.avgPE = isNum(d.avgPrice) && isNum(d.eps) && d.eps > 0 ? d.avgPrice / d.eps : null;
+    d.avgYield = div(d.dps, d.avgPrice);
+    return d;
+  });
+  rows.forEach((r, i) => {
+    const p = rows[i - 1];
+    r.revYoY = p ? growth(p.revenue, r.revenue) : null;
+    r.epsYoY = p ? growth(p.eps, r.eps) : null;
+  });
+  return rows;
+}
+
+export function buildQuarterly(stock) {
+  const qs = stock.quarters.map(deriveRow);
+  const byKey = Object.fromEntries(qs.map((q) => [q.key, q]));
+  qs.forEach((q, i) => {
+    const ly = byKey[`${q.fy - 1}Q${q.fq}`];
+    q.revYoY = ly ? growth(ly.revenue, q.revenue) : null;
+    q.epsYoY = ly && isNum(ly.eps) && ly.eps > 0 && isNum(q.eps) ? q.eps / ly.eps - 1 : null;
+    q.revQoQ = i > 0 ? growth(qs[i - 1].revenue, q.revenue) : null;
+    const last4 = qs.slice(Math.max(0, i - 3), i + 1);
+    q.epsTTM = last4.length === 4 ? sum(last4.map((x) => x.eps)) : null;
+  });
+  return qs;
+}
+
+// 評分與標頭會用到的彙總指標
+export function summarize(stock, A, Q) {
+  const last4 = Q.slice(-4), prev4 = Q.slice(-8, -4);
+  const lastQ = Q[Q.length - 1] || {};
+  const ttm = (k) => (last4.length === 4 ? sum(last4.map((q) => q[k])) : null);
+  const ttmPrev = (k) => (prev4.length === 4 ? sum(prev4.map((q) => q[k])) : null);
+  const revTTM = ttm('revenue'), niTTM = ttm('netIncome');
+  const epsTTM = ttm('eps');
+  const shares = lastQ.sharesOut || lastQ.shares;
+  const price = stock.price;
+
+  const A5 = A.slice(-5), A3 = A.slice(-4);
+  const peHist = median(A5.map((a) => a.avgPE));
+  const peNow = isNum(price) && isNum(epsTTM) && epsTTM > 0 ? price / epsTTM : null;
+  const epsCagr3 = A3.length === 4 ? cagr(A3[0].eps, A3[3].eps, 3) : null;
+  const revCagr3 = A3.length === 4 ? cagr(A3[0].revenue, A3[3].revenue, 3) : null;
+
+  // 近一年配息：最近已公布的年度股利 or 近四季股利
+  const qDiv = last4.every((q) => isNum(q.dps)) ? sum(last4.map((q) => q.dps)) : null;
+  const lastADiv = [...A].reverse().find((a) => isNum(a.dps) && a.dps > 0);
+  const dpsTTM = isNum(qDiv) && qDiv > 0 ? qDiv : lastADiv ? lastADiv.dps : 0;
+
+  let epsDownYears = 0;
+  for (let i = Math.max(1, A.length - 5); i < A.length; i++) if (isNum(A[i].eps) && isNum(A[i - 1].eps) && A[i].eps < A[i - 1].eps) epsDownYears++;
+
+  const avgEq = mean([lastQ.equity, (Q[Q.length - 5] || {}).equity]);
+  return {
+    price, priceDate: stock.priceDate, shares,
+    revTTM, niTTM, epsTTM,
+    revYoYTTM: growth(ttmPrev('revenue'), revTTM),
+    opMarginTTM: div(ttm('opIncome'), revTTM),
+    grossMarginTTM: div(ttm('grossProfit'), revTTM),
+    netMarginTTM: div(niTTM, revTTM),
+    roeTTM: div(niTTM, avgEq),
+    roeStable: A5.filter((a) => isNum(a.roe) && a.roe > 0.10).length,
+    revCagr3, epsCagr3,
+    debtRatio: lastQ.debtRatio, currentRatio: lastQ.currentRatio,
+    fcfPosYears: A5.filter((a) => isNum(a.fcf) && a.fcf > 0).length,
+    peNow, peHist,
+    peVsHist: div(peNow, peHist),
+    peg: isNum(peNow) && isNum(epsCagr3) && epsCagr3 > 0 ? peNow / (epsCagr3 * 100) : null,
+    pb: div(price, lastQ.bvps),
+    bvps: lastQ.bvps,
+    dpsTTM,
+    yieldTTM: div(dpsTTM, price),
+    divYears: A5.filter((a) => isNum(a.dps) && a.dps > 0).length,
+    epsDownYears: A.length >= 2 ? epsDownYears : null,
+    years: A.length,
+  };
+}

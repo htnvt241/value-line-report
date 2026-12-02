@@ -1,0 +1,217 @@
+// 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
+import { CONFIG } from './config.js';
+import { isNum, sum, daysBetween, near, addDays } from './util.js';
+
+async function getJSON(path) {
+  if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
+  const r = await fetch(CONFIG.WORKER_URL.replace(/\/$/, '') + path);
+  if (!r.ok) throw new Error(`資料來源回應錯誤（${r.status}）：${path.split('?')[0]}`);
+  return r.json();
+}
+
+// 各欄位可能用到的 XBRL 科目，依優先順序
+const DUR = {
+  revenue: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax', 'SalesRevenueGoodsNet', 'RevenuesNetOfInterestExpense'],
+  grossProfit: ['GrossProfit'],
+  cogs: ['CostOfRevenue', 'CostOfGoodsAndServicesSold', 'CostOfGoodsSold'],
+  opIncome: ['OperatingIncomeLoss'],
+  pretax: ['IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest', 'IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments', 'IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic'],
+  tax: ['IncomeTaxExpenseBenefit'],
+  netIncome: ['NetIncomeLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic', 'ProfitLoss'],
+  eps: ['EarningsPerShareDiluted', 'EarningsPerShareBasicAndDiluted', 'EarningsPerShareBasic'],
+  ocf: ['NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInOperatingActivitiesContinuingOperations'],
+  capex: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsForCapitalImprovements'],
+  dep: ['DepreciationDepletionAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'DepreciationAndAmortization', 'Depreciation'],
+  dps: ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid'],
+  wShares: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfSharesOutstandingBasic'],
+};
+const INST = {
+  assets: ['Assets'],
+  liab: ['Liabilities'],
+  equity: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],
+  liabEq: ['LiabilitiesAndStockholdersEquity'],
+  curA: ['AssetsCurrent'],
+  curL: ['LiabilitiesCurrent'],
+  cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
+  ltDebt: ['LongTermDebtNoncurrent', 'LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations'],
+  sharesOut: ['CommonStockSharesOutstanding'],
+};
+
+function factsOf(gaap, concept) {
+  const c = gaap[concept];
+  if (!c) return [];
+  const unit = Object.keys(c.units)[0];
+  return (c.units[unit] || []).filter((f) => isNum(f.val));
+}
+// 依優先順序合併：同一期間取第一個有值的科目；同科目同期間取最新申報
+function merged(gaap, concepts, instant) {
+  const out = new Map();
+  for (const concept of concepts) {
+    const seen = new Map();
+    for (const f of factsOf(gaap, concept)) {
+      if (instant ? f.start : !f.start) continue;
+      const k = (f.start || '') + '|' + f.end;
+      const prev = seen.get(k);
+      if (!prev || f.filed > prev.filed) seen.set(k, f);
+    }
+    for (const [k, f] of seen) if (!out.has(k)) out.set(k, f);
+  }
+  return [...out.values()];
+}
+const findDur = (facts, s, e) => {
+  let best = null;
+  for (const f of facts) if (near(f.start, s) && near(f.end, e) && (!best || f.filed > best.filed)) best = f;
+  return best ? best.val : null;
+};
+const findInst = (facts, e) => {
+  let best = null;
+  for (const f of facts) if (near(f.end, e, 10) && (!best || Math.abs(daysBetween(f.end, e)) < Math.abs(daysBetween(best.end, e)))) best = f;
+  return best ? best.val : null;
+};
+const fyLabel = (end) => {
+  const y = +end.slice(0, 4), m = +end.slice(5, 7), d = +end.slice(8, 10);
+  return m === 1 && d <= 10 ? y - 1 : y; // 52/53 週制在 1 月初結束的，算前一年
+};
+
+export async function loadUS(input) {
+  const sym = input.toUpperCase().replace(/\./g, '-');
+  const tickers = await getJSON('/sec/tickers');
+  const hit = Object.values(tickers).find((t) => t.ticker.toUpperCase() === sym);
+  if (!hit) throw new Error(`在 SEC 名單裡找不到 ${input}。請確認是美股代號（例如 AAPL、MSFT）。`);
+  const cik = String(hit.cik_str).padStart(10, '0');
+  const [factsJ, subs, chart] = await Promise.all([
+    getJSON(`/sec/facts/CIK${cik}`),
+    getJSON(`/sec/submissions/CIK${cik}`).catch(() => ({})),
+    getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=${CONFIG.YEARS + 2}y&interval=1mo&events=div`).catch(() => null),
+  ]);
+  const gaap = (factsJ.facts && factsJ.facts['us-gaap']) || {};
+  const dei = (factsJ.facts && factsJ.facts.dei) || {};
+  if (!Object.keys(gaap).length) throw new Error(`${input} 在 SEC 沒有 US-GAAP 財報資料（可能是外國公司，用 20-F / IFRS 申報）。`);
+
+  const D = {}, I = {};
+  for (const k in DUR) D[k] = merged(gaap, DUR[k], false);
+  for (const k in INST) I[k] = merged(gaap, INST[k], true);
+  const deiShares = merged(dei, ['EntityCommonStockSharesOutstanding'], true);
+
+  // 1) 找出各會計年度（約一年期的期間）
+  const fyMap = new Map();
+  for (const k of ['revenue', 'netIncome', 'eps', 'ocf']) {
+    for (const f of D[k]) {
+      const len = daysBetween(f.start, f.end);
+      if (len < 350 || len > 380) continue;
+      const label = fyLabel(f.end);
+      if (!fyMap.has(label)) fyMap.set(label, { fy: label, start: f.start, end: f.end });
+    }
+  }
+  const fiscal = [...fyMap.values()].sort((a, b) => a.fy - b.fy);
+  if (!fiscal.length) throw new Error('SEC 資料裡找不到年度財報。');
+  // 尚未結束的當前年度
+  const lastFY = fiscal[fiscal.length - 1];
+  const curStart = addDays(lastFY.end, 1);
+  fiscal.push({ fy: lastFY.fy + 1, start: curStart, end: addDays(curStart, 364), partial: true });
+
+  // 2) 每個年度裡的季底日期（用 3/6/9 個月期間推出來）
+  for (const F of fiscal) {
+    F.qEnd = {};
+    for (const k of ['revenue', 'netIncome', 'eps', 'ocf']) {
+      for (const f of D[k]) {
+        const len = daysBetween(f.start, f.end);
+        const inFY = daysBetween(F.start, f.end) > 0 && daysBetween(f.end, F.end) >= -7;
+        if (!inFY) continue;
+        let q = null;
+        if (near(f.start, F.start)) q = Math.round(len / 91.3);
+        else if (len >= 80 && len <= 100) q = Math.round(daysBetween(F.start, f.end) / 91.3);
+        if (q >= 1 && q <= 3 && !F.qEnd[q]) F.qEnd[q] = f.end;
+      }
+    }
+    if (!F.partial) F.qEnd[4] = F.end;
+  }
+
+  // 3) 單季數值：有 3 個月期間就直接用，否則用累計數相減
+  const qVal = (facts, F, q) => {
+    const e = F.qEnd[q];
+    if (!e) return null;
+    const s = q === 1 ? F.start : F.qEnd[q - 1] ? addDays(F.qEnd[q - 1], 1) : null;
+    if (s) { const v = findDur(facts, s, e); if (isNum(v)) return v; }
+    const ytd = findDur(facts, F.start, e);
+    if (q === 1) return ytd;
+    const prevE = F.qEnd[q - 1];
+    if (!isNum(ytd) || !prevE) return null;
+    // 前面各季加總
+    const prevYtd = findDur(facts, F.start, prevE);
+    if (isNum(prevYtd)) return ytd - prevYtd;
+    const parts = [];
+    for (let k = 1; k < q; k++) parts.push(qVal(facts, F, k));
+    const p = sum(parts);
+    return isNum(p) ? ytd - p : null;
+  };
+
+  const instRow = (e) => {
+    const r = {};
+    for (const k in I) r[k] = findInst(I[k], e);
+    if (!isNum(r.liab) && isNum(r.liabEq) && isNum(r.equity)) r.liab = r.liabEq - r.equity;
+    return r;
+  };
+  const durRow = (get) => {
+    const r = {};
+    for (const k in DUR) r[k] = get(D[k]);
+    if (!isNum(r.grossProfit) && isNum(r.revenue) && isNum(r.cogs)) r.grossProfit = r.revenue - r.cogs;
+    return r;
+  };
+  const build = (base, dur, inst) => ({
+    ...base,
+    revenue: dur.revenue, grossProfit: dur.grossProfit, opIncome: dur.opIncome, pretax: dur.pretax, tax: dur.tax,
+    netIncome: dur.netIncome, eps: dur.eps, ocf: dur.ocf, capex: dur.capex, dep: dur.dep, dps: dur.dps,
+    assets: inst.assets, liab: inst.liab, equity: inst.equity, curA: inst.curA, curL: inst.curL,
+    cash: inst.cash, ltDebt: inst.ltDebt,
+    shares: isNum(dur.wShares) ? dur.wShares : inst.sharesOut,
+  });
+
+  const quarters = [];
+  for (const F of fiscal) {
+    for (let q = 1; q <= 4; q++) {
+      if (!F.qEnd[q]) continue;
+      const row = build({ key: `${F.fy}Q${q}`, fy: F.fy, fq: q, end: F.qEnd[q] },
+        durRow((facts) => qVal(facts, F, q)), instRow(F.qEnd[q]));
+      if (isNum(row.revenue) || isNum(row.netIncome)) quarters.push(row);
+    }
+  }
+  const annual = fiscal.filter((F) => !F.partial).map((F) =>
+    build({ fy: F.fy, start: F.start, end: F.end }, durRow((facts) => findDur(facts, F.start, F.end)), instRow(F.end)));
+
+  // 股價 → 月資料；配息補值
+  const monthly = [];
+  let price = null, priceDate = null, yDivs = [];
+  if (chart && chart.chart && chart.chart.result) {
+    const res = chart.chart.result[0];
+    const qd = res.indicators.quote[0];
+    (res.timestamp || []).forEach((t, i) => {
+      if (!(qd.close[i] > 0)) return;
+      const d = new Date(t * 1000).toISOString().slice(0, 10);
+      monthly.push({ ym: d.slice(0, 7), date: d, close: qd.close[i], high: qd.high[i], low: qd.low[i] });
+    });
+    price = res.meta.regularMarketPrice; priceDate = new Date(res.meta.regularMarketTime * 1000).toISOString().slice(0, 10);
+    yDivs = Object.values((res.events && res.events.dividends) || {}).map((d) => ({ date: new Date(d.date * 1000).toISOString().slice(0, 10), amount: d.amount }));
+  }
+  for (const a of annual) {
+    if (!isNum(a.dps)) {
+      const ds = yDivs.filter((d) => d.date >= a.start && d.date <= a.end);
+      a.dps = ds.length ? ds.reduce((s, d) => s + d.amount, 0) : (yDivs.length && a.start >= yDivs[0].date.slice(0, 4) ? 0 : null);
+    }
+  }
+  // 最新流通股數
+  const lastShares = deiShares.sort((a, b) => (a.end < b.end ? 1 : -1))[0];
+  if (lastShares && quarters.length) quarters[quarters.length - 1].sharesOut = lastShares.val;
+
+  const startYear = new Date().getFullYear() - CONFIG.YEARS - 1;
+  return {
+    market: 'US', ticker: sym, name: factsJ.entityName || subs.name || sym,
+    industry: subs.sicDescription || '', exchange: (subs.exchanges || [])[0] || '',
+    currency: 'USD', moneyUnit: 'mil',
+    price, priceDate, monthly,
+    quarters: quarters.filter((q) => q.fy >= startYear),
+    annual: annual.filter((a) => a.fy >= startYear),
+    fiscalYearEnd: subs.fiscalYearEnd || '',
+    notes: ['資料來源：SEC EDGAR（XBRL 財報）、Yahoo Finance（股價）。', '第 4 季數字＝全年減前三季；現金流量為累計數相減。', '會計年度以年度結束日所在年份標示（例如 Apple 2026 年 9 月結束的年度＝FY2026）。'],
+  };
+}

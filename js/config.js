@@ -1,0 +1,79 @@
+// ===== 網站設定（要改的東西都集中在這裡） =====
+export const CONFIG = {
+  // Cloudflare Worker 網址：部署好之後把網址貼在這裡（美股需要；台股不需要）
+  // 例如 'https://value-line-report.你的帳號.workers.dev'
+  WORKER_URL: '',
+
+  FINMIND_URL: 'https://api.finmindtrade.com/api/v4/data',
+
+  YEARS: 10,       // 年度報告顯示幾年
+  QUARTERS: 12,    // 季度報告顯示幾季
+};
+
+// ===== 評分體系 =====
+// 五大面向各 20 分，滿分 100。
+// 每個指標用「差」與「好」兩個門檻線性給分：到「好」得滿分、到「差」得 0 分，中間按比例。
+// （「好」可以比「差」小，例如負債比越低越好。）
+// weight = 指標在該面向內的權重。資料缺的指標會自動略過、其餘指標補上權重。
+export const SCORING = {
+  dimensions: [
+    {
+      key: 'profit', name: '獲利能力',
+      metrics: [
+        { key: 'roeTTM', name: 'ROE（近四季）', bad: 0, good: 0.20, weight: 2, fmt: 'pct' },
+        { key: 'opMarginTTM', name: '營業利益率（近四季）', bad: 0, good: 0.20, weight: 1, fmt: 'pct' },
+        { key: 'roeStable', name: '近5年 ROE > 10% 的年數', bad: 0, good: 5, weight: 1, fmt: 'int' },
+      ],
+    },
+    {
+      key: 'growth', name: '成長能力',
+      metrics: [
+        { key: 'revCagr3', name: '營收 3 年年複合成長率', bad: -0.05, good: 0.20, weight: 1, fmt: 'pct' },
+        { key: 'epsCagr3', name: 'EPS 3 年年複合成長率', bad: -0.05, good: 0.20, weight: 1, fmt: 'pct' },
+        { key: 'revYoYTTM', name: '近四季營收年增率', bad: -0.10, good: 0.20, weight: 1, fmt: 'pct' },
+      ],
+    },
+    {
+      key: 'safety', name: '財務安全',
+      metrics: [
+        { key: 'debtRatio', name: '負債比', bad: 0.70, good: 0.30, weight: 1, fmt: 'pct' },
+        { key: 'currentRatio', name: '流動比率', bad: 1.0, good: 2.0, weight: 1, fmt: 'x' },
+        { key: 'fcfPosYears', name: '近5年自由現金流為正的年數', bad: 0, good: 5, weight: 1, fmt: 'int' },
+      ],
+    },
+    {
+      key: 'value', name: '價值（估值）',
+      metrics: [
+        { key: 'peVsHist', name: '目前本益比 ÷ 5 年中位數本益比', bad: 1.4, good: 0.7, weight: 2, fmt: 'x' },
+        { key: 'peg', name: 'PEG（本益比 ÷ EPS 成長率%）', bad: 3.0, good: 1.0, weight: 1, fmt: 'x' },
+      ],
+    },
+    {
+      key: 'dividend', name: '股利與穩定度',
+      metrics: [
+        { key: 'divYears', name: '近5年有配息的年數', bad: 0, good: 5, weight: 1, fmt: 'int' },
+        { key: 'epsDownYears', name: '近5年 EPS 衰退的年數', bad: 3, good: 0, weight: 1, fmt: 'int' },
+        { key: 'yieldTTM', name: '現金殖利率（近一年）', bad: 0, good: 0.05, weight: 1, fmt: 'pct' },
+      ],
+    },
+  ],
+  // 總分 → 等級
+  grades: [
+    { min: 80, grade: 'A', label: '優' },
+    { min: 65, grade: 'B', label: '良' },
+    { min: 50, grade: 'C', label: '普通' },
+    { min: 35, grade: 'D', label: '偏弱' },
+    { min: 0, grade: 'E', label: '弱' },
+  ],
+};
+
+// ===== 規則推估參數 =====
+export const ESTIMATE = {
+  revGrowthMin: -0.15,   // 年營收成長率推估的下限
+  revGrowthMax: 0.30,    // 上限
+  qGrowthMin: -0.20,     // 季營收年增率推估的下限
+  qGrowthMax: 0.40,
+  year2Decay: 0.8,       // 第二年成長率 = 第一年 × 0.8
+  epsGrowthMin: -0.10,   // 3–5 年 EPS 成長率推估的範圍
+  epsGrowthMax: 0.25,
+};

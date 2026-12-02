@@ -1,0 +1,156 @@
+// 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
+import { CONFIG } from './config.js';
+import { isNum, sum } from './util.js';
+
+async function fm(dataset, id, start, token) {
+  const u = new URL(CONFIG.FINMIND_URL);
+  u.searchParams.set('dataset', dataset);
+  if (id) u.searchParams.set('data_id', id);
+  if (start) u.searchParams.set('start_date', start);
+  if (token) u.searchParams.set('token', token);
+  const r = await fetch(u);
+  let j;
+  try { j = await r.json(); } catch { throw new Error(`FinMind ${dataset} 回傳格式錯誤（HTTP ${r.status}）`); }
+  if (j.status !== 200) {
+    const msg = String(j.msg || '');
+    if (/limit|upper/i.test(msg)) throw new Error('FinMind 免費查詢次數已達上限（每小時約 300 次）。可稍後再試，或到 FinMind 註冊免費帳號後在「設定」填入 token。');
+    throw new Error(`FinMind ${dataset}：${msg}`);
+  }
+  return j.data || [];
+}
+
+function pivot(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    if (!m.has(r.date)) m.set(r.date, {});
+    m.get(r.date)[r.type] = r.value;
+  }
+  return m;
+}
+
+const qOf = (date) => ({ fy: +date.slice(0, 4), fq: Math.round(+date.slice(5, 7) / 3) });
+const pick = (o, ...keys) => { for (const k of keys) if (o && isNum(o[k])) return o[k]; return null; };
+
+export async function loadTW(id, token) {
+  const y0 = new Date().getFullYear() - CONFIG.YEARS - 1;
+  const start = `${y0}-01-01`;
+  const [info, is, bs, cf, price, dv, mrev] = await Promise.all([
+    fm('TaiwanStockInfo', id, null, token),
+    fm('TaiwanStockFinancialStatements', id, start, token),
+    fm('TaiwanStockBalanceSheet', id, start, token),
+    fm('TaiwanStockCashFlowsStatement', id, `${y0 - 1}-01-01`, token),
+    fm('TaiwanStockPrice', id, start, token),
+    fm('TaiwanStockDividend', id, start, token),
+    fm('TaiwanStockMonthRevenue', id, `${new Date().getFullYear() - 2}-01-01`, token),
+  ]);
+  if (!is.length) throw new Error(`找不到 ${id} 的財報資料。請確認代號正確（例如 2330）。ETF、權證沒有財報。`);
+
+  const ISm = pivot(is), BSm = pivot(bs), CFm = pivot(cf);
+
+  // 現金流量表是「當年度累計」→ 拆成單季
+  const cfCum = (date, key) => pick(CFm.get(date), key);
+  const cfQ = (date, key) => {
+    const v = cfCum(date, key);
+    if (!isNum(v)) return null;
+    const { fy, fq } = qOf(date);
+    if (fq === 1) return v;
+    const prevDate = `${fy}-${['03-31', '06-30', '09-30'][fq - 2]}`;
+    const pv = cfCum(prevDate, key);
+    return isNum(pv) ? v - pv : null;
+  };
+
+  const dates = [...ISm.keys()].sort();
+  const quarters = dates.map((date) => {
+    const I = ISm.get(date), B = BSm.get(date) || {};
+    const { fy, fq } = qOf(date);
+    const ordinary = pick(B, 'OrdinaryShare', 'CapitalStock');
+    const capex = cfQ(date, 'PropertyAndPlantAndEquipment');
+    const depr = cfQ(date, 'Depreciation'), amort = cfQ(date, 'AmortizationExpense');
+    return {
+      key: `${fy}Q${fq}`, fy, fq, end: date,
+      revenue: pick(I, 'Revenue'),
+      grossProfit: pick(I, 'GrossProfit'),
+      opIncome: pick(I, 'OperatingIncome'),
+      pretax: pick(I, 'PreTaxIncome'),
+      tax: pick(I, 'TAX'),
+      netIncome: pick(I, 'EquityAttributableToOwnersOfParent', 'IncomeAfterTaxes'),
+      eps: pick(I, 'EPS'),
+      ocf: cfQ(date, 'CashFlowsFromOperatingActivities'),
+      capex: isNum(capex) ? -capex : null,
+      dep: isNum(depr) ? depr + (isNum(amort) ? amort : 0) : null,
+      assets: pick(B, 'TotalAssets'),
+      liab: pick(B, 'Liabilities'),
+      equity: pick(B, 'EquityAttributableToOwnersOfParent', 'Equity'),
+      curA: pick(B, 'CurrentAssets'),
+      curL: pick(B, 'CurrentLiabilities'),
+      cash: pick(B, 'CashAndCashEquivalents'),
+      ltDebt: (pick(B, 'LongtermBorrowings') || 0) + (pick(B, 'BondsPayable') || 0),
+      shares: isNum(ordinary) ? ordinary / 10 : null, // 面額 10 元
+      dps: null,
+    };
+  });
+  // 股數缺的話用 淨利 ÷ EPS 估
+  for (const q of quarters) {
+    if (!isNum(q.shares) && isNum(q.netIncome) && isNum(q.eps) && q.eps !== 0) q.shares = q.netIncome / q.eps;
+  }
+
+  // 股利：依「股利所屬期間」歸到年度 / 季度
+  const dpsFY = {}, dpsQ = {};
+  for (const d of dv) {
+    const cash = (d.CashEarningsDistribution || 0) + (d.CashStatutorySurplus || 0);
+    const stock = (d.StockEarningsDistribution || 0) + (d.StockStatutorySurplus || 0);
+    const m = String(d.year || '').match(/(\d+)年/);
+    if (!m) continue;
+    const fy = +m[1] + 1911;
+    dpsFY[fy] = dpsFY[fy] || { cash: 0, stock: 0 };
+    dpsFY[fy].cash += cash; dpsFY[fy].stock += stock;
+    const s = String(d.year);
+    let fq = null;
+    const qm = s.match(/第(\d)季/);
+    if (qm) fq = +qm[1]; else if (/上半年/.test(s)) fq = 2; else if (/下半年/.test(s)) fq = 4;
+    if (fq) dpsQ[`${fy}Q${fq}`] = (dpsQ[`${fy}Q${fq}`] || 0) + cash;
+  }
+  for (const q of quarters) if (q.key in dpsQ) q.dps = dpsQ[q.key];
+
+  // 年度：四季加總（流量）、第四季數字（存量）
+  const annual = [];
+  const fys = [...new Set(quarters.map((q) => q.fy))].sort();
+  for (const fy of fys) {
+    const qs = quarters.filter((q) => q.fy === fy);
+    if (qs.length !== 4) continue;
+    const q4 = qs.find((q) => q.fq === 4);
+    const flow = (k) => sum(qs.map((q) => q[k]));
+    annual.push({
+      fy, start: `${fy}-01-01`, end: `${fy}-12-31`,
+      revenue: flow('revenue'), grossProfit: flow('grossProfit'), opIncome: flow('opIncome'),
+      pretax: flow('pretax'), tax: flow('tax'), netIncome: flow('netIncome'), eps: flow('eps'),
+      ocf: flow('ocf'), capex: flow('capex'), dep: flow('dep'),
+      assets: q4.assets, liab: q4.liab, equity: q4.equity, curA: q4.curA, curL: q4.curL,
+      cash: q4.cash, ltDebt: q4.ltDebt, shares: q4.shares,
+      dps: dpsFY[fy] ? dpsFY[fy].cash : (fy < new Date().getFullYear() - 1 ? 0 : null),
+      stockDiv: dpsFY[fy] ? dpsFY[fy].stock : 0,
+    });
+  }
+
+  // 股價 → 月資料
+  const monthly = [];
+  for (const p of price) {
+    if (!(p.close > 0)) continue;
+    const ym = p.date.slice(0, 7);
+    let m = monthly[monthly.length - 1];
+    if (!m || m.ym !== ym) { m = { ym, date: p.date, close: p.close, high: p.max, low: p.min }; monthly.push(m); }
+    else { m.date = p.date; m.close = p.close; m.high = Math.max(m.high, p.max); m.low = Math.min(m.low, p.min); }
+  }
+  const last = price.filter((p) => p.close > 0).pop();
+
+  const inf = info.find((r) => !/電子工業/.test(r.industry_category)) || info[0] || {};
+  return {
+    market: 'TW', ticker: id, name: inf.stock_name || id,
+    industry: inf.industry_category || '', exchange: inf.type === 'tpex' ? '上櫃' : inf.type === 'twse' ? '上市' : (inf.type || ''),
+    currency: 'TWD', moneyUnit: 'yi', // 金額以「億元」顯示
+    price: last ? last.close : null, priceDate: last ? last.date : null,
+    monthly, quarters, annual,
+    monthRevenue: mrev.map((r) => ({ y: r.revenue_year, m: r.revenue_month, revenue: r.revenue })),
+    notes: ['資料來源：FinMind（台灣證交所 / 公開資訊觀測站）。', '淨利、EPS、每股淨值以「歸屬母公司業主」為準。', '股利依「股利所屬年度」歸類（例如 2025 年的盈餘在 2026 年發放，算在 2025 年）。'],
+  };
+}
