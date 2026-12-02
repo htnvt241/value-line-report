@@ -4,6 +4,7 @@ import { buildAnnual, buildQuarterly, summarize } from './metrics.js';
 import { estimateQuarters, estimateAnnual, valueLine } from './estimate.js';
 import { score } from './scoring.js';
 import { chartSVG, annualHTML, quarterlyHTML, scoreHTML } from './render.js';
+import { attachSuggest } from './suggest.js';
 
 const $ = (s) => document.querySelector(s);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
@@ -49,7 +50,16 @@ function show(tab) {
     : annualHTML(stock, A, S, sc, est, chart);
 }
 
-$('#form').addEventListener('submit', (e) => { e.preventDefault(); run($('#ticker').value); });
+const sg = attachSuggest($('#ticker'), (id) => run(id));
+$('#form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  let v = $('#ticker').value.trim();
+  // 輸入的是中文名稱或公司名（不是代號）時，直接用清單第一筆
+  const f = sg.first();
+  if (f && (/[\u3400-\u9fff]/.test(v) || (!/^\d{4,6}[A-Z]?$/i.test(v) && !/^[A-Z.\-]{1,6}$/i.test(v)))) { v = f.id; $('#ticker').value = v; }
+  sg.close();
+  run(v);
+});
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
 $('#print').addEventListener('click', () => window.print());
 $('#settings').addEventListener('click', () => {

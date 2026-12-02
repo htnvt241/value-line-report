@@ -99,3 +99,13 @@ code { background: #f1f4f8; padding: 1px 4px; border-radius: 3px; }
   table.stat th, table.stat td { padding: 1px 4px; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* 自動完成清單 */
+.suggest { position: absolute; top: calc(100% + 2px); left: 0; z-index: 20; width: 380px; max-height: 420px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.sg-item { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; padding: 6px 10px; cursor: pointer; font-size: 13.5px; align-items: center; }
+.sg-item.on, .sg-item:hover { background: var(--accent-soft); }
+.sg-id { font-variant-numeric: tabular-nums; font-weight: 600; }
+.sg-id small { color: var(--muted); font-weight: 400; }
+.sg-name { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-ind { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+@media (max-width: 760px) { .suggest { width: 92vw; } }
