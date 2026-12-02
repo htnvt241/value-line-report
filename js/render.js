@@ -175,7 +175,7 @@ export function scoreHTML(stock, S, sc) {
   const f = (m, v) => (m.fmt === 'pct' ? fmt.pct(v) : m.fmt === 'int' ? fmt.int(v) : fmt.x(v));
   return `<div class="report">
     <h2>${esc(stock.name)}（${esc(stock.ticker)}）評分明細</h2>
-    ${S.financial ? '<p class="note est-note">金融業的負債比、流動比率不適用，「財務安全」只看自由現金流。</p>' : ''}
+    ${S.financial ? '<p class="note est-note">金融業的營業利益率、負債比、流動比率、自由現金流不適用：「獲利能力」只看 ROE，「財務安全」不計分，總分由其他四個面向換算成 100 分。</p>' : ''}
     <p class="muted">五大面向各 ${100 / SCORING.dimensions.length} 分。每個指標在「差」到「好」之間線性給分。任一指標資料不足，該面向就不計分，總分也標「資料不足」；「不適用」的指標（例如金融業的負債比）則略過，由同面向其他指標補權重。門檻可在 <code>js/config.js</code> 調整。</p>
     ${sc.dims.map((d) => `
       <h3>${d.name}　<span class="stars">${d.status === 'missing' ? `資料不足（缺 ${d.missing} 項，不計分）` : d.status === 'na' ? '不適用' : starStr(d.stars)}</span>　${isNum(d.score) ? d.score.toFixed(1) + ' / ' + d.max : ''}</h3>

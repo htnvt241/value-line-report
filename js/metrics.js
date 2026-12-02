@@ -121,7 +121,8 @@ export function summarize(stock, A, Q) {
 
   // 「不適用」（na）和「資料不足」不同：不適用的指標不列入、由同面向其他指標補權重；資料不足則整個面向不給分
   const na = [], text = {};
-  if (financial) na.push('debtRatio', 'currentRatio');
+  // 金融業：沒有「營業利益」科目，負債比、流動比率、自由現金流的概念也不適用
+  if (financial) { na.push('debtRatio', 'currentRatio', 'fcfPosYears', 'opMarginTTM'); text.opMarginTTM = '金融業不適用'; text.fcfPosYears = '金融業不適用'; }
   if (lastQ.negEquity) { na.push('roeTTM', 'roeStable'); text.roeTTM = '權益為負'; text.roeStable = '權益為負'; }
   let epsG = epsCagr3, revG = revCagr3;
   if (A3.length === 4 && !isNum(epsG) && A3.every((a) => isNum(a.eps))) {
