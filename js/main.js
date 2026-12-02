@@ -1,5 +1,7 @@
-import { loadTW } from './data-tw.js';
-import { loadUS } from './data-us.js';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js';
+import { buildYrz, historySteps } from './yrz.js';
+import { yrzPageHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js';
 import { buildAnnual, buildQuarterly, summarize } from './metrics.js';
 import { estimateQuarters, estimateAnnual } from './estimate.js';
 import { score } from './scoring.js';
@@ -13,25 +15,47 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 let current = null;
 
-// 同一支股票 4 小時內再查（例如按 F5 重新整理）就用瀏覽器裡存的資料，不再向資料來源要
-const CACHE_HOURS = 4;
-async function cachedLoad(mk, id, loader) {
-  const key = `rpt11:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
-  try {
-    const o = JSON.parse(localStorage.getItem(key));
-    if (o && Date.now() - o.t < CACHE_HOURS * 3600000) return o.d;
-  } catch {}
-  const d = await loader();
-  try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); }
+// ===== 查詢快取 =====
+// 4 小時內再查同一支：直接用瀏覽器裡存的資料。
+// 超過 4 小時（最多 30 天）：先用小查詢問資料來源「最後一季之後有沒有新財報／新股利」；
+//   沒有 → 沿用快取的財報、只補抓股價；有 → 整包重抓。超過 30 天一律重抓。
+const CACHE_HOURS = 4, CACHE_MAX_DAYS = 30;
+const cacheKey = (mk, id) => `rpt12:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
+function saveCache(key, o) {
+  try { localStorage.setItem(key, JSON.stringify(o)); }
   catch {
-    // 瀏覽器空間滿了：清掉舊的報告快取再存一次
-    Object.keys(localStorage).filter((k) => k.startsWith('rpt')).forEach((k) => localStorage.removeItem(k));
-    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); } catch {}
+    // 瀏覽器空間滿了：清掉其他股票的快取再存一次
+    Object.keys(localStorage).filter((k) => k.startsWith('rpt') && k !== key).forEach((k) => localStorage.removeItem(k));
+    try { localStorage.setItem(key, JSON.stringify(o)); } catch {}
   }
-  return d;
 }
+async function cachedLoad(mk, id, loader, force) {
+  const key = cacheKey(mk, id);
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(key)); } catch {}
+  const now = Date.now();
+  if (!force && o && o.d) {
+    const age = now - o.t;
+    if (now - (o.c || o.t) < CACHE_HOURS * 3600000) return { d: o.d, meta: { fetched: o.t, checked: o.c || o.t, how: 'cache' } };
+    if (age < CACHE_MAX_DAYS * 86400000) {
+      try {
+        const token = store('finmindToken');
+        const fresh = mk === 'TW' ? await probeTW(o.d, token) : await probeUS(o.d);
+        if (fresh) {
+          if (mk === 'TW') await refreshTWPrice(o.d, token); else await refreshUSPrice(o.d);
+          saveCache(key, { t: o.t, c: now, d: o.d });
+          return { d: o.d, meta: { fetched: o.t, checked: now, how: 'probe' } };
+        }
+      } catch (e) { console.warn('快取檢查失敗，改成整包重抓', e); }
+    }
+  }
+  const d = await loader();
+  saveCache(key, { t: now, c: now, d });
+  return { d, meta: { fetched: now, checked: now, how: 'full' } };
+}
+const tstr = (t) => new Date(t).toLocaleString('zh-TW', { hour12: false, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-async function run(input) {
+async function run(input, force) {
   input = input.trim();
   if (!input) return;
   const isTW = /^\d{4,6}[A-Z]?$/i.test(input);
@@ -39,8 +63,8 @@ async function run(input) {
   $('#status').className = 'status';
   $('#out').innerHTML = '';
   try {
-    const stock = await cachedLoad(isTW ? 'TW' : 'US', input.toUpperCase(),
-      () => (isTW ? loadTW(input.toUpperCase(), store('finmindToken')) : loadUS(input)));
+    const { d: stock, meta } = await cachedLoad(isTW ? 'TW' : 'US', input.toUpperCase(),
+      () => (isTW ? loadTW(input.toUpperCase(), store('finmindToken')) : loadUS(input)), force);
     const A = buildAnnual(stock);
     const Q = buildQuarterly(stock);
     if (Q.length < 4) throw new Error('財報季數太少，無法產生報告。');
@@ -51,14 +75,13 @@ async function run(input) {
     const seriesA = annualSeries(stock, A, est, S), seriesQ = quarterlySeries(stock, Q, QE, S);
     const chartA = chartFrame(stock, seriesA), chartQ = chartFrame(stock, seriesQ);
     const side = sideHTML(stock, S, sc, est);
-    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side, seriesA, seriesQ, gov: null };
+    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side, seriesA, seriesQ, gov: null, meta, yrz: undefined };
     // 治理警訊另外抓，不拖慢報告；抓到後填進圖上方
     const me = current;
     loadGovernance(stock).catch(() => ({ events: [], errors: ['官方公告', '新聞'], notes: [] }))
       .then((g) => { me.gov = g; if (current === me) fillGov(); });
     $('#status').textContent = '';
     const u = new URL(location); u.searchParams.set('t', input); history.replaceState(null, '', u);
-    document.title = `${stock.name} ${stock.ticker}｜價值線報告`;
     show(store('tab') || 'annual');
   } catch (e) {
     console.error(e);
@@ -67,16 +90,74 @@ async function run(input) {
   }
 }
 
+// ===== 頁面：Value Line 報告（vl）／盈再表（yrz） =====
+let view = new URL(location).searchParams.get('view') === 'yrz' ? 'yrz' : (store('view') === 'yrz' ? 'yrz' : 'vl');
+function setView(v) {
+  view = v;
+  store('view', v);
+  document.querySelectorAll('.views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  document.querySelectorAll('.tabs .vl-only').forEach((b) => { b.hidden = v !== 'vl'; });
+  const u = new URL(location);
+  if (v === 'yrz') u.searchParams.set('view', 'yrz'); else u.searchParams.delete('view');
+  history.replaceState(null, '', u);
+}
+
 function show(tab) {
-  store('tab', tab);
+  if (tab) store('tab', tab);
+  tab = store('tab') || 'annual';
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (!current) return;
   const { stock, A, Q, QE, S, est, sc, chartA, chartQ, side } = current;
+  if (view === 'yrz') {
+    document.title = `${stock.name} ${stock.ticker}｜盈再表`;
+    showYrz();
+    return;
+  }
+  document.title = `${stock.name} ${stock.ticker}｜價值線報告`;
   $('#out').innerHTML = tab === 'quarterly' ? quarterlyHTML(stock, Q, QE, A, S, sc, est, chartQ, side)
     : tab === 'score' ? scoreHTML(stock, S, sc)
     : annualHTML(stock, A, S, sc, est, chartA, side);
   fillGov();
   drawChart();
+}
+
+function showYrz() {
+  const c = current;
+  if (c.yrz === undefined) {
+    c.yrz = buildYrz(c.stock);
+    const daily = c.stock.daily || [];
+    c.yrzSteps = daily.length ? historySteps(c.stock, addDaysISO(daily[daily.length - 1][0], -Math.round(365.25 * 5))) : [];
+  }
+  const lastQ = c.stock.quarters[c.stock.quarters.length - 1];
+  const how = { cache: '使用瀏覽器暫存（4 小時內查過）', probe: '已向資料來源確認沒有新財報，只更新股價', full: '剛從資料來源完整抓取' }[c.meta.how];
+  const meta = { text: `財報截至 ${lastQ ? lastQ.key : '—'}｜上次檢查 ${tstr(c.meta.checked)}｜${how}` };
+  $('#out').innerHTML = yrzPageHTML(c.stock, c.yrz, meta);
+  fillGov();
+  drawYrz();
+  const out = $('#out');
+  out.querySelectorAll('[data-ytab]').forEach((b) => b.addEventListener('click', () => {
+    out.querySelectorAll('[data-ytab]').forEach((x) => x.classList.toggle('on', x === b));
+    out.querySelectorAll('[data-ybody]').forEach((x) => { x.hidden = x.dataset.ybody !== b.dataset.ytab; });
+  }));
+  const bindDate = () => {
+    const inp = out.querySelector('.buy-date');
+    if (inp) inp.addEventListener('change', () => { out.querySelector('[data-ybody="restore"]').innerHTML = restoreHTML(c.stock, inp.value); bindDate(); });
+  };
+  bindDate();
+  const fr = out.querySelector('#force-reload');
+  if (fr) fr.addEventListener('click', () => run(c.stock.ticker, true));
+}
+const addDaysISO = (s, n) => new Date(new Date(s + 'T00:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10);
+
+function drawYrz() {
+  const slot = document.querySelector('.yrz-chart-slot');
+  if (!slot || !current) return;
+  slot.innerHTML = '';
+  const W = Math.max(300, Math.floor(slot.clientWidth));
+  const H = Math.max(280, Math.min(560, Math.round(W * 0.55)));
+  const ch = yrzChart(current.stock, current.yrzSteps || [], W, H);
+  slot.innerHTML = ch.svg;
+  attachYrzHover(slot, ch);
 }
 
 function fillGov() {
@@ -152,7 +233,7 @@ function attachScoreTips(slot, series) {
   svg.addEventListener('mouseleave', () => { tip.hidden = true; });
 }
 let rT;
-window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(drawChart, 150); });
+window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => (view === 'yrz' ? drawYrz() : drawChart()), 150); });
 
 $('#form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -163,7 +244,9 @@ $('#form').addEventListener('submit', (e) => {
   sg.close();
   run(v);
 });
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+document.querySelectorAll('.tabs button[data-tab]').forEach((b) => b.addEventListener('click', () => { setView('vl'); show(b.dataset.tab); }));
+document.querySelectorAll('.views button').forEach((b) => b.addEventListener('click', () => { setView(b.dataset.view); show(); }));
+setView(view);
 $('#print').addEventListener('click', () => window.print());
 $('#settings').addEventListener('click', () => {
   const t = prompt('FinMind token（選填，查台股次數不夠時才需要；留空＝不用）', store('finmindToken') || '');

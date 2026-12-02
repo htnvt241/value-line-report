@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>價值線報告產生器</title>
+<title>價值線報告・盈再表</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,10 +14,14 @@
     <button type="submit">產生報告</button>
   </form>
   <div class="eg">試試：<a href="#" data-eg="2330">2330</a> <a href="#" data-eg="2317">2317</a> <a href="#" data-eg="1216">1216</a> <a href="#" data-eg="AAPL">AAPL</a> <a href="#" data-eg="KO">KO</a></div>
+  <nav class="views" aria-label="頁面">
+    <button type="button" data-view="vl" class="on">Value Line 報告</button>
+    <button type="button" data-view="yrz">盈再表</button>
+  </nav>
   <nav class="tabs">
-    <button data-tab="annual" class="on">年度報告</button>
-    <button data-tab="quarterly">季度報告</button>
-    <button data-tab="score">評分明細</button>
+    <button data-tab="annual" class="on vl-only">年度報告</button>
+    <button data-tab="quarterly" class="vl-only">季度報告</button>
+    <button data-tab="score" class="vl-only">評分明細</button>
     <button id="print" type="button" class="ghost">列印 / 存 PDF</button>
     <button id="settings" type="button" class="ghost">設定</button>
   </nav>
@@ -26,6 +30,7 @@
 <main id="out">
   <div class="intro no-print">
     <p>輸入股票代號，自動抓公開財報產生 Value Line 格式的<b>年度報告</b>與<b>季度報告</b>，含價值線圖、五大面向評分，以及標示「E」的規則推估欄位。</p>
+    <p>切到<b>盈再表</b>：依洪瑞泰的盈再表方法估算淑價（預期年報酬 15%）與貴價（0%），附 5 年股價圖與還原股價試算。</p>
     <p class="muted">台股資料來自 FinMind，美股資料來自 SEC EDGAR 與 Yahoo Finance。規則推估只是把近期數字往後外推，不是分析師預估。僅供研究參考，不構成投資建議。</p>
   </div>
 </main>
