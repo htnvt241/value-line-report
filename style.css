@@ -243,3 +243,18 @@ table.ytbl.calc input { font: inherit; font-size: 12px; width: 120px; }
 
 /* 盈再表頁面加寬：股價圖寬度約為原本的 1.26 倍（右側兩欄寬度不變） */
 body.view-yrz main { max-width: 1410px; }
+
+/* ===== 盈再表清單（卡片＋分頁） ===== */
+.ylist { display: flex; flex-direction: column; gap: 12px; }
+.ycard { padding: 10px 14px 8px; }
+.ycard .yrz-grid { margin-top: 6px; }
+.ycard-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; border-bottom: 2px solid var(--accent); padding-bottom: 4px; }
+.ycard-head h2 { margin: 0; font-size: 18px; border: 0; padding: 0; color: var(--ink); }
+.ycard-head h2 .tk { color: #fff; background: #1d4ed8; border-radius: 4px; padding: 1px 8px; margin-right: 4px; font-size: 15px; }
+.ycard-head .sub { color: var(--muted); font-size: 13px; }
+.ycard-acts { margin-left: auto; display: flex; gap: 4px; }
+.ycard-acts .del { color: #b42318; }
+.ylist-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
+.ypager { display: flex; gap: 4px; margin: 10px 0; }
+.ypager button { min-width: 40px; background: #fff; color: var(--ink); border-color: var(--line); }
+.ypager button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; }

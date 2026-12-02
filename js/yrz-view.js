@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612021500';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612021500';
+import { fmt, isNum, addDays } from './util.js?v=202612021510';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612021510';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -9,8 +9,9 @@ const px = (v) => (isNum(v) ? fmt.num(v, v >= 1000 ? 0 : v >= 100 ? 1 : 2) : '�
 const pc = (v) => (isNum(v) ? (v < 0 ? `(${fmt.num(-v * 100, 0)})` : fmt.num(v * 100, 0)) : '');
 const C = { base: '#3b5b7a', cheap: '#16a34a', pricey: '#dc2626', roe: '#f59e0b' };
 
-// ===== 整頁 =====
-export function yrzPageHTML(stock, y, meta) {
+// ===== 一檔股票的卡片（盈再表清單裡的一張） =====
+// meta.text：資料取得狀態；key：清單裡的代號（例如 TW:2330）
+export function yrzCardHTML(stock, y, meta, key) {
   const unit = stock.currency === 'TWD' ? 'NTD' : 'USD';
   const v = y ? y.val : null;
   const box = (label, val, cls = '') => `<div class="ybox ${cls}"><b>${label}</b><span>${val}</span></div>`;
@@ -24,13 +25,16 @@ export function yrzPageHTML(stock, y, meta) {
     : `IRR 法：未來 ${YRZ.years} 年股利＋第 ${YRZ.years} 年 EPS × ${YRZ.termPE} 賣出；貴價＝不折現、淑價＝以 15% 折現`;
 
   return `
-  <div class="report yrz">
-    <div class="vl-head"><div class="title">
-      <h1>${esc(stock.name)} <span class="tk">${esc(stock.ticker)}</span></h1>
-      <div class="sub">${esc([stock.market === 'TW' ? '台股' : '美股', stock.exchange, stock.industry].filter(Boolean).join('｜'))}</div>
-      <div class="sub">股價 <b>${px(stock.price)}</b> ${esc(stock.priceDate || '')}</div>
-    </div></div>
-    <div class="gov-slot"></div>
+    <div class="ycard-head">
+      <h2><span class="tk">${esc(stock.ticker)}</span> ${esc(stock.name)}</h2>
+      <span class="sub">${esc([stock.market === 'TW' ? '台股' : '美股', stock.exchange, stock.industry].filter(Boolean).join('｜'))}</span>
+      <span class="sub">股價 <b>${px(stock.price)}</b> ${esc(stock.priceDate || '')}</span>
+      <span class="ycard-acts no-print">
+        <button type="button" class="ghost small" data-act="vl" data-key="${esc(key)}">Value Line 報告</button>
+        <button type="button" class="ghost small" data-act="reload" data-key="${esc(key)}">重新抓取</button>
+        <button type="button" class="ghost small del" data-act="del" data-key="${esc(key)}">刪除</button>
+      </span>
+    </div>
     <div class="yrz-grid">
       <div class="yrz-chart-box">
         <div class="chart-legend">
@@ -39,7 +43,6 @@ export function yrzPageHTML(stock, y, meta) {
           <span><i class="lg" style="border-top:3px solid ${C.pricey}"></i>高於貴價</span>
           <span><i class="lg" style="border-top:1px dashed ${C.cheap}"></i>淑價 <i class="lg" style="border-top:1px dashed ${C.pricey}"></i>貴價</span>
           <span><i class="lg" style="border-top:2px dotted ${C.roe}"></i>預期 ROE%（右軸）</span>
-          <small>近 5 年日收盤。淑價／貴價每季財報公布後更新（只用當時已公布的財報）。滑鼠移到圖上看當天數字。</small>
         </div>
         <div class="yrz-chart-slot"></div>
       </div>
@@ -55,15 +58,19 @@ export function yrzPageHTML(stock, y, meta) {
         <div class="ytab-body" data-ybody="profile" hidden>${profileHTML(stock, y)}</div>
       </div>
     </div>
-    ${freshHTML(meta)}
-    <div class="note small">
+    ${meta ? `<div class="fresh">${esc(meta.text)}</div>` : ''}`;
+}
+
+// 整頁最下方的說明（只放一次）
+export function yrzNotesHTML() {
+  return `<div class="note small">
       <b>本站估算</b>：依洪瑞泰公開的盈再表方法自行計算，與原站（stocks.ddns.net）可能有差異。
       常利＝歸屬母公司淨利，台股再扣除「業外收支明顯高於平常」的部分（視為處分利益等一次性收益）；美股直接用普通股股東淨利（資料來源沒有一次性損益明細）。
       盈再率＝近 4 年（固定資產＋長期投資）增加 ÷ 近 16 季常利；金融股的固定資產科目不完整，盈再率僅供參考。
       ROE＝常利 ÷ 期初淨值。配息率＝(股利 ÷ 去年常利，與 (股利＋庫藏股買回) ÷ 去年常利) 的平均。
-      t＝近四季。預期常利＝0.7×近 2 年平均＋0.3×近 5 年中位數。僅供研究參考，不構成投資建議。
-    </div>
-  </div>`;
+      t＝近四季。預期常利＝0.7×近 2 年平均＋0.3×近 5 年中位數。
+      股價圖：近 5 年日收盤；淑價／貴價每季財報公布後更新（只用當時已公布的財報）；滑鼠移到圖上看當天數字。僅供研究參考，不構成投資建議。
+    </div>`;
 }
 const keyToYM = (q) => (q ? `${q.end.slice(0, 4)}/${+q.end.slice(5, 7)}` : '—');
 
@@ -116,10 +123,6 @@ function profileHTML(stock, y) {
     `<div class="side-foot">${(stock.notes || []).map(esc).join('<br>')}</div>`;
 }
 
-function freshHTML(meta) {
-  if (!meta) return '';
-  return `<div class="fresh no-print">${esc(meta.text)} <button type="button" class="ghost small" id="force-reload">強制重新抓取</button></div>`;
-}
 
 // ===== 股價圖 =====
 // steps：historySteps() 的結果（各季財報公布後的淑價、貴價、預期 ROE）
