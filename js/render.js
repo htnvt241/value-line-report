@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export function chartSVG(stock, vl, A) {
   const ms = stock.monthly;
   if (!ms.length) return '<div class="muted">沒有股價資料</div>';
-  const W = 900, H = 260, L = 50, R = 12, T = 12, B = 26;
+  const W = 900, H = 360, L = 50, R = 12, T = 12, B = 26;
   const t0 = new Date(ms[0].date).getTime();
   const vlEnd = vl.length ? new Date(vl[vl.length - 1].date).getTime() : 0;
   const t1 = Math.max(new Date(ms[ms.length - 1].date).getTime(), vlEnd);
