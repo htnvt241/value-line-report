@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612021510';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612021510';
+import { CONFIG } from './config.js?v=202612021527';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612021527';
 
 async function getJSON(path) {
   if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
@@ -152,7 +152,7 @@ export async function loadUS(input) {
   const [factsJ, subs, chart, dchart] = await Promise.all([
     getJSON(`/sec/facts/CIK${cik}`),
     getJSON(`/sec/submissions/CIK${cik}`).catch(() => ({})),
-    getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=max&interval=1mo&events=div`).catch(() => null),
+    getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=max&interval=1mo&events=div%7Csplit`).catch(() => null),
     loadUSDaily(sym).catch(() => null),
   ]);
   const gaap = (factsJ.facts && factsJ.facts['us-gaap']) || {};
@@ -301,8 +301,18 @@ export async function loadUS(input) {
   const startYear = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   const lastFiled = (subs.filings && subs.filings.recent && subs.filings.recent.filingDate || [])
     .filter((d, i) => /^10-[KQ]/.test(subs.filings.recent.form[i])).sort().pop() || null;
+  // 日股價只有近 10 年；更早的配息、分割用月資料的事件補上（還原股價表往前到 16 年）
+  const dc = dchart || { daily: [], divEvents: [] };
+  const firstDaily = dc.daily.length ? dc.daily[0][0] : '9999';
+  const mev = (chart && chart.chart && chart.chart.result && chart.chart.result[0].events) || {};
+  const d10 = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+  const olderEvents = [
+    ...Object.values(mev.dividends || {}).map((d) => ({ date: d10(d.date), cash: d.amount, ratio: 1 })),
+    ...Object.values(mev.splits || {}).map((x) => ({ date: d10(x.date), cash: 0, ratio: 1, split: `${x.numerator}:${x.denominator}` })),
+  ].filter((e) => e.date < firstDaily);
+  dc.divEvents = [...olderEvents, ...dc.divEvents].sort((a, b) => (a.date < b.date ? -1 : 1));
   return {
-    ...(dchart || { daily: [], divEvents: [] }), priceSplitAdjusted: true, lastFiled,
+    ...dc, priceSplitAdjusted: true, lastFiled,
     market: 'US', ticker: sym, cik, name: factsJ.entityName || subs.name || sym,
     industry: subs.sicDescription || '', sic: subs.sic ? +subs.sic : null, exchange: (subs.exchanges || [])[0] || '',
     currency: 'USD', moneyUnit: 'mil',

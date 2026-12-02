@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612021510';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612021510';
+import { fmt, isNum, addDays } from './util.js?v=202612021527';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612021527';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -97,17 +97,17 @@ export function restoreHTML(stock, buyDate) {
   const last = daily[daily.length - 1][0];
   const def = buyDate || addDays(last, -Math.round(365.25 * 8));
   const tr = totalReturn(stock, def);
-  const rows = yearlyTable(stock, 7);
+  const rows = yearlyTable(stock);
   const ad = stock.priceSplitAdjusted ? 'Split' : '股子';
   const calc = tr ? `<table class="ytbl calc"><tr><th>買進日</th><th>年複利%</th><th>初值</th><th>終值</th><th>年</th><th>共漲(倍)</th></tr>
     <tr><td><input type="date" class="buy-date" value="${def}" min="${daily[0][0]}" max="${last}"></td><td class="${tr.cagr < 0 ? 'neg' : ''}">${isNum(tr.cagr) ? pc(tr.cagr) : '—'}</td>
     <td>${px(tr.start)}</td><td>${px(tr.end)}</td><td>${fmt.num(tr.years, 1)}</td><td class="${tr.gain < 0 ? 'neg' : ''}">${fmt.num(tr.gain, 2)}</td></tr></table>
-    <div class="side-foot">買進當天收盤 → 今天的股價${stock.priceSplitAdjusted ? '' : '（含股票股利增加的股數）'}＋期間領到的現金股利（不再投入）。</div>`
+    <div class="side-foot">${tr.approx ? '（買進日早於日股價資料，買進價用前一個月底收盤近似）' : ''}買進當天收盤 → 今天的股價${stock.priceSplitAdjusted ? '' : '（含股票股利增加的股數）'}＋期間領到的現金股利（不再投入）。</div>`
     : `<div class="muted pad">買進日超出股價資料範圍（最早 ${daily[0][0]}）。<input type="date" class="buy-date" value="${def}"></div>`;
-  const tb = `<table class="ytbl"><tr><th>${esc(stock.ticker)}</th><th>最低$</th><th>最高$</th><th>還原$</th><th>ROE%</th><th>股息$</th><th>${ad}</th></tr>
+  const tb = `<table class="ytbl yhist"><tr><th>${esc(stock.ticker)}</th><th>最低$</th><th>最高$</th><th>還原$</th><th>ROE%</th><th>股息$</th><th>${ad}</th></tr>
     ${rows.map((r) => `<tr><th>${r.y}</th><td>${px(r.low)}</td><td>${px(r.high)}</td><td>${px(r.restored)}</td><td class="${cls(r.roe, 0.15)}">${pc(r.roe)}</td>
       <td>${r.cash ? fmt.num(r.cash, r.cash < 10 ? 2 : 1) : ''}</td><td>${stock.priceSplitAdjusted ? esc(r.split) : r.stk ? fmt.num(r.stk, 2) : ''}</td></tr>`).join('')}</table>
-    <div class="side-foot">還原$＝該年第一個交易日買進，持有到今天的價值。股息依除息日歸年。</div>`;
+    <div class="side-foot">最低／最高＝當年盤中最低、最高價。還原$＝該年第一個交易日買進，持有到今天的價值。股息依除息日歸年。${stock.market === 'US' ? '美股 10 年以前的買進價用前一個月底收盤近似。' : ''}</div>`;
   return calc + tb;
 }
 

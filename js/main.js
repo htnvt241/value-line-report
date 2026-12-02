@@ -1,15 +1,15 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021510';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021510';
-import { buildYrz, historySteps } from './yrz.js?v=202612021510';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021510';
-import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612021510';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021510';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021510';
-import { score } from './scoring.js?v=202612021510';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021510';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021510';
-import { attachSuggest } from './suggest.js?v=202612021510';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612021510';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021527';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021527';
+import { buildYrz, historySteps } from './yrz.js?v=202612021527';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021527';
+import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612021527';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021527';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021527';
+import { score } from './scoring.js?v=202612021527';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021527';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021527';
+import { attachSuggest } from './suggest.js?v=202612021527';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612021527';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -22,10 +22,12 @@ let current = null;
 // 超過 4 小時（最多 30 天）：先用小查詢問資料來源「最後一季之後有沒有新財報／新股利」；
 //   沒有 → 沿用快取的財報、只補抓股價；有 → 整包重抓。超過 30 天一律重抓。
 const CACHE_HOURS = 4, CACHE_MAX_DAYS = 30;
-const cacheKey = (mk, id) => `v12:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
+const cacheKey = (mk, id) => `v13:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
 const readCache = (mk, id) => idb.get('stocks', cacheKey(mk, id));
 const saveCache = (mk, id, o) => idb.put('stocks', cacheKey(mk, id), o);
 const dropCache = (mk, id) => idb.del('stocks', cacheKey(mk, id));
+// 舊版本號的快取：清掉，騰出空間
+idb.keys('stocks').then((ks) => (ks || []).filter((k) => !String(k).startsWith('v13:')).forEach((k) => idb.del('stocks', k)));
 // 舊版存在 localStorage 的快取：清掉，騰出空間
 try { Object.keys(localStorage).filter((k) => k.startsWith('rpt')).forEach((k) => localStorage.removeItem(k)); } catch {}
 
@@ -244,8 +246,11 @@ function drawCardChart(c, e) {
   if (!slot) return;
   slot.innerHTML = '';
   const W = Math.max(300, Math.floor(slot.clientWidth));
-  // 高度維持原本大小（加寬前 寬 492 × 0.55 ≈ 270），不隨寬度變高
-  const H = Math.max(260, Math.min(420, Math.round(W * 0.44)));
+  // 高度：和右側「還原股價／Profile」框底部對齊（左右並排時）；上下排（窄螢幕）時用寬度的 0.44 倍
+  const box = c.querySelector('.yrz-chart-box'), side = c.querySelector('.yrz-side');
+  const legendH = box.querySelector('.chart-legend').offsetHeight;
+  const beside = side && side.getBoundingClientRect().top < box.getBoundingClientRect().top + 20;
+  const H = beside ? Math.max(260, side.offsetHeight - legendH - 2) : Math.max(260, Math.min(420, Math.round(W * 0.44)));
   const ch = yrzChart(e.stock, e.steps || [], W, H);
   slot.innerHTML = ch.svg;
   attachYrzHover(slot, ch);
