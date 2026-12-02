@@ -1,14 +1,14 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js';
-import { buildYrz, historySteps } from './yrz.js';
-import { yrzPageHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js';
-import { estimateQuarters, estimateAnnual } from './estimate.js';
-import { score } from './scoring.js';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js';
-import { attachSuggest } from './suggest.js';
-import { loadGovernance, governanceHTML } from './governance.js';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021500';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021500';
+import { buildYrz, historySteps } from './yrz.js?v=202612021500';
+import { yrzPageHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021500';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021500';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021500';
+import { score } from './scoring.js?v=202612021500';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021500';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021500';
+import { attachSuggest } from './suggest.js?v=202612021500';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612021500';
 
 const $ = (s) => document.querySelector(s);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
@@ -96,7 +96,8 @@ function setView(v) {
   view = v;
   store('view', v);
   document.querySelectorAll('.views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
-  document.querySelectorAll('.tabs .vl-only').forEach((b) => { b.hidden = v !== 'vl'; });
+  document.querySelector('.subnav').hidden = v !== 'vl';
+  document.body.classList.toggle('view-yrz', v === 'yrz');
   const u = new URL(location);
   if (v === 'yrz') u.searchParams.set('view', 'yrz'); else u.searchParams.delete('view');
   history.replaceState(null, '', u);
@@ -105,7 +106,7 @@ function setView(v) {
 function show(tab) {
   if (tab) store('tab', tab);
   tab = store('tab') || 'annual';
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('.subnav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (!current) return;
   const { stock, A, Q, QE, S, est, sc, chartA, chartQ, side } = current;
   if (view === 'yrz') {
@@ -154,7 +155,8 @@ function drawYrz() {
   if (!slot || !current) return;
   slot.innerHTML = '';
   const W = Math.max(300, Math.floor(slot.clientWidth));
-  const H = Math.max(280, Math.min(560, Math.round(W * 0.55)));
+  // 高度維持原本大小（加寬前 寬 492 × 0.55 ≈ 270），不隨寬度變高
+  const H = Math.max(260, Math.min(420, Math.round(W * 0.44)));
   const ch = yrzChart(current.stock, current.yrzSteps || [], W, H);
   slot.innerHTML = ch.svg;
   attachYrzHover(slot, ch);
@@ -244,7 +246,7 @@ $('#form').addEventListener('submit', (e) => {
   sg.close();
   run(v);
 });
-document.querySelectorAll('.tabs button[data-tab]').forEach((b) => b.addEventListener('click', () => { setView('vl'); show(b.dataset.tab); }));
+document.querySelectorAll('.subnav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
 document.querySelectorAll('.views button').forEach((b) => b.addEventListener('click', () => { setView(b.dataset.view); show(); }));
 setView(view);
 $('#print').addEventListener('click', () => window.print());

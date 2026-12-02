@@ -30,6 +30,7 @@ js/scoring.js              評分
 js/governance.js           治理警訊（關鍵字規則都在檔案上方，要調整改這裡）
 js/yrz.js                  盈再表計算（參數 YRZ 在檔案上方：持有 8 年、淑價 15%、貴價本益比 30、IRR 終值本益比 14）
 js/yrz-view.js             盈再表畫面（股價圖、表格、還原股價）
+tools/bump-version.sh      改完網站後執行：更新檔案版本號，避免瀏覽器拿到「新網頁＋舊程式」
 js/render.js / main.js     畫面
 worker/                    Cloudflare Worker（美股用的資料轉送）
 ```

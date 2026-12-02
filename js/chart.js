@@ -1,5 +1,5 @@
 // 價值線圖（年報版 / 季報版）與右側資訊欄
-import { fmt, isNum, addDays } from './util.js';
+import { fmt, isNum, addDays } from './util.js?v=202612021500';
 
 const CONS_PE = 15; // 保守線倍數：EPS × 15
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
