@@ -11,6 +11,24 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 let current = null;
 
+// 同一支股票 4 小時內再查（例如按 F5 重新整理）就用瀏覽器裡存的資料，不再向資料來源要
+const CACHE_HOURS = 4;
+async function cachedLoad(mk, id, loader) {
+  const key = `rpt:${mk}:${id}`;
+  try {
+    const o = JSON.parse(localStorage.getItem(key));
+    if (o && Date.now() - o.t < CACHE_HOURS * 3600000) return o.d;
+  } catch {}
+  const d = await loader();
+  try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); }
+  catch {
+    // 瀏覽器空間滿了：清掉舊的報告快取再存一次
+    Object.keys(localStorage).filter((k) => k.startsWith('rpt:')).forEach((k) => localStorage.removeItem(k));
+    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); } catch {}
+  }
+  return d;
+}
+
 async function run(input) {
   input = input.trim();
   if (!input) return;
@@ -19,7 +37,8 @@ async function run(input) {
   $('#status').className = 'status';
   $('#out').innerHTML = '';
   try {
-    const stock = isTW ? await loadTW(input.toUpperCase(), store('finmindToken')) : await loadUS(input);
+    const stock = await cachedLoad(isTW ? 'TW' : 'US', input.toUpperCase(),
+      () => (isTW ? loadTW(input.toUpperCase(), store('finmindToken')) : loadUS(input)));
     const A = buildAnnual(stock);
     const Q = buildQuarterly(stock);
     if (Q.length < 4) throw new Error('財報季數太少，無法產生報告。');

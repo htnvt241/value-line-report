@@ -8,7 +8,12 @@ async function fm(dataset, id, start, token) {
   if (id) u.searchParams.set('data_id', id);
   if (start) u.searchParams.set('start_date', start);
   if (token) u.searchParams.set('token', token);
-  const r = await fetch(u);
+  let r;
+  try { r = await fetch(u); }
+  catch {
+    // 額度用完時 FinMind 回應沒有允許跨網站讀取的標頭，瀏覽器只會顯示 Failed to fetch
+    throw new Error('連不上 FinMind，最常見的原因是免費查詢額度用完了（每小時約 300 次，一份報告用 7 次），通常一小時內會恢復。若常遇到，可到 FinMind 註冊免費帳號，在右上角「設定」填入 token。');
+  }
   let j;
   try { j = await r.json(); } catch { throw new Error(`FinMind ${dataset} 回傳格式錯誤（HTTP ${r.status}）`); }
   if (j.status !== 200) {
