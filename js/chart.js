@@ -183,8 +183,8 @@ export function scoreBoxHTML(S, sc, title = '評分', sub = '★ 越多越好') 
     dividend: `近5年配息 ${fmt.int(S.divYears)} 年`,
   };
   return `<div class="side-box"><div class="side-h">${title} <small>${sub}</small></div>
-    ${sc.dims.map((d) => `<div class="sr"><span class="sr-n">${d.name}</span><span class="stars">${starStr(d.stars)}</span><span class="sr-note">${esc(notes[d.key] || '')}</span></div>`).join('')}
-    <div class="sr total"><span class="sr-n">總分</span><span>${isNum(sc.total) ? sc.total : '—'} / 100</span><span class="sr-note">等級 ${sc.grade}（${sc.gradeLabel}）</span></div></div>`;
+    ${sc.dims.map((d) => `<div class="sr"><span class="sr-n">${d.name}</span><span class="stars">${d.status === 'missing' ? '<em class="nodata">資料不足</em>' : d.status === 'na' ? '<em class="nodata">不適用</em>' : starStr(d.stars)}</span><span class="sr-note">${esc(notes[d.key] || '')}</span></div>`).join('')}
+    <div class="sr total"><span class="sr-n">總分</span><span>${isNum(sc.total) ? sc.total : '—'} / 100</span><span class="sr-note">${isNum(sc.total) ? `等級 ${sc.grade}（${sc.gradeLabel}）` : sc.gradeLabel}</span></div></div>`;
 }
 
 export function sideHTML(stock, S, sc, est) {

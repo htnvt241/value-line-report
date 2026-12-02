@@ -20,7 +20,7 @@ export function headerHTML(stock, S, sc, est) {
       <div class="box"><b>股價淨值比</b><span>${fmt.x(S.pb, 2)}</span><small>${S.negEquity ? '股東權益為負，不適用' : '每股淨值 ' + fmt.num(S.bvps)}</small></div>
       <div class="box"><b>殖利率</b><span>${fmt.pct(S.yieldTTM)}</span><small>近一年股利 ${fmt.num(S.dpsTTM)}</small></div>
       <div class="box hl"><b>價值線價位</b><span>${fmt.num(fair)}</span><small>近四季每股現金流 × ${fmt.x(S.cfMult, 0)}</small></div>
-      <div class="box score g-${sc.grade}"><b>綜合評分</b><span>${isNum(sc.total) ? sc.total.toFixed(0) : '—'}</span><small>等級 ${sc.grade}（${sc.gradeLabel}）</small></div>
+      <div class="box score g-${sc.grade}"><b>綜合評分</b><span>${isNum(sc.total) ? sc.total.toFixed(0) : '—'}</span><small>${isNum(sc.total) ? `等級 ${sc.grade}（${sc.gradeLabel}）` : sc.gradeLabel}</small></div>
     </div>
   </div>`;
 }
@@ -176,13 +176,13 @@ export function scoreHTML(stock, S, sc) {
   return `<div class="report">
     <h2>${esc(stock.name)}（${esc(stock.ticker)}）評分明細</h2>
     ${S.financial ? '<p class="note est-note">金融業的負債比、流動比率不適用，「財務安全」只看自由現金流。</p>' : ''}
-    <p class="muted">五大面向各 ${100 / SCORING.dimensions.length} 分。每個指標在「差」到「好」之間線性給分，資料不足的指標略過、權重分給同面向其他指標。門檻可在 <code>js/config.js</code> 調整。</p>
+    <p class="muted">五大面向各 ${100 / SCORING.dimensions.length} 分。每個指標在「差」到「好」之間線性給分。任一指標資料不足，該面向就不計分，總分也標「資料不足」；「不適用」的指標（例如金融業的負債比）則略過，由同面向其他指標補權重。門檻可在 <code>js/config.js</code> 調整。</p>
     ${sc.dims.map((d) => `
-      <h3>${d.name}　<span class="stars">${starStr(d.stars)}</span>　${isNum(d.score) ? d.score.toFixed(1) : '—'} / ${d.max}</h3>
+      <h3>${d.name}　<span class="stars">${d.status === 'missing' ? `資料不足（缺 ${d.missing} 項，不計分）` : d.status === 'na' ? '不適用' : starStr(d.stars)}</span>　${isNum(d.score) ? d.score.toFixed(1) + ' / ' + d.max : ''}</h3>
       <table class="stat score-t"><tr><th>指標</th><th>數值</th><th>差</th><th>好</th><th>權重</th><th>得分率</th></tr>
-      ${d.metrics.map((m) => `<tr><th>${esc(m.name)}</th><td>${f(m, m.value)}</td><td>${f(m, m.bad)}</td><td>${f(m, m.good)}</td><td>${m.weight}</td><td>${m.pts === null ? '資料不足' : fmt.pct(m.pts, 0)}</td></tr>`).join('')}
+      ${d.metrics.map((m) => `<tr><th>${esc(m.name)}</th><td>${m.text ? esc(m.text) : f(m, m.value)}</td><td>${f(m, m.bad)}</td><td>${f(m, m.good)}</td><td>${m.weight}</td><td>${m.status === 'na' ? '不適用（不列入）' : m.status === 'missing' ? '<b class="neg">資料不足</b>' : fmt.pct(m.pts, 0)}</td></tr>`).join('')}
       </table>`).join('')}
-    <h3>總分 ${isNum(sc.total) ? sc.total.toFixed(1) : '—'}　等級 ${sc.grade}（${sc.gradeLabel}）</h3>
+    <h3>總分 ${isNum(sc.total) ? `${sc.total}　等級 ${sc.grade}（${sc.gradeLabel}）` : `—　${sc.gradeLabel}`}</h3>
     <p class="muted">等級：${SCORING.grades.map((g) => `${g.grade} ≥ ${g.min}`).join('、')}</p>
   </div>`;
 }

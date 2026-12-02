@@ -87,7 +87,8 @@ export function summarize(stock, A, Q) {
 
   const A5 = A.slice(-5), A3 = A.slice(-4);
   const full5 = A5.length === 5; // 「近 5 年」指標要湊滿 5 年才算，否則標資料不足（不列入計分）
-  const cnt5 = (fn) => (full5 ? A5.filter(fn).length : null);
+  // 計數型指標：5 年裡每一年的數字都要有，才算得出來
+  const cnt5 = (get, test) => (full5 && A5.every((a) => isNum(get(a))) ? A5.filter((a) => test(get(a))).length : null);
   const peHist = full5 && A5.filter((a) => isNum(a.avgPE)).length >= 3 ? median(A5.map((a) => a.avgPE)) : null;
   const peNow = isNum(price) && isNum(epsTTM) && epsTTM > 0 ? price / epsTTM : null;
   const epsCagr3 = A3.length === 4 ? cagr(A3[0].eps, A3[3].eps, 3) : null;
@@ -98,8 +99,10 @@ export function summarize(stock, A, Q) {
   const lastADiv = [...A].reverse().find((a) => isNum(a.dps) && a.dps > 0);
   const dpsTTM = isNum(qDiv) && qDiv > 0 ? qDiv : lastADiv ? lastADiv.dps : 0;
 
-  let epsDownYears = 0;
-  for (let i = Math.max(1, A.length - 5); i < A.length; i++) if (isNum(A[i].eps) && isNum(A[i - 1].eps) && A[i].eps < A[i - 1].eps) epsDownYears++;
+  // 近 5 年 EPS 衰退年數：要有 6 個年度的 EPS（5 次比較）
+  const A6 = A.slice(-6);
+  const epsDownYears = A6.length === 6 && A6.every((a) => isNum(a.eps))
+    ? A6.slice(1).filter((a, i) => a.eps < A6[i].eps).length : null;
 
   const avgEq = mean([lastQ.equity, (Q[Q.length - 5] || {}).equity]);
   // 金融業（銀行、保險、證券）負債比本來就高、也沒有流動比率，這兩項不列入評分
@@ -108,7 +111,33 @@ export function summarize(stock, A, Q) {
   const cfMultRaw = median(A.slice(-10).map((a) => (isNum(a.avgPrice) && isNum(a.cfPS) && a.cfPS > 0 ? a.avgPrice / a.cfPS : null)));
   const cfMult = isNum(cfMultRaw) ? Math.round(cfMultRaw) : null;
   const cfTTMps = lastQ.cfTTMps;
+
+  // 近 5 年配息年數：最新年度的股利可能還沒公告（台股多在隔年上半年才決議），這時改用往前推一年的完整 5 年
+  let divYears = cnt5((a) => a.dps, (v) => v > 0), divWin = A5;
+  if (!isNum(divYears) && A.length >= 6 && !isNum(A[A.length - 1].dps)) {
+    divWin = A.slice(-6, -1);
+    if (divWin.every((a) => isNum(a.dps))) divYears = divWin.filter((a) => a.dps > 0).length;
+  }
+
+  // 「不適用」（na）和「資料不足」不同：不適用的指標不列入、由同面向其他指標補權重；資料不足則整個面向不給分
+  const na = [], text = {};
+  if (financial) na.push('debtRatio', 'currentRatio');
+  if (lastQ.negEquity) { na.push('roeTTM', 'roeStable'); text.roeTTM = '權益為負'; text.roeStable = '權益為負'; }
+  let epsG = epsCagr3, revG = revCagr3;
+  if (A3.length === 4 && !isNum(epsG) && A3.every((a) => isNum(a.eps))) {
+    if (A3[3].eps <= 0) { epsG = -1; text.epsCagr3 = '轉為虧損'; } else { na.push('epsCagr3'); text.epsCagr3 = '由虧轉盈'; }
+  }
+  if (A3.length === 4 && !isNum(revG) && A3.every((a) => isNum(a.revenue))) { na.push('revCagr3'); text.revCagr3 = '無法計算'; }
+  let peVsHist = div(peNow, peHist), peg = null;
+  if (isNum(epsTTM) && epsTTM <= 0 && isNum(peHist)) { peVsHist = 99; text.peVsHist = '近四季虧損'; }
+  if (isNum(epsTTM) && epsTTM <= 0) { peg = 99; text.peg = '近四季虧損'; }
+  else if (na.includes('epsCagr3')) { na.push('peg'); text.peg = '由虧轉盈'; }
+  else if (isNum(peNow) && isNum(epsG)) {
+    if (epsG > 0) peg = peNow / (epsG * 100); else { peg = 99; text.peg = 'EPS 未成長'; }
+  }
+  if (isNum(divYears) && divWin !== A5) text.divYears = `${divYears}（${divWin[0].fy}–${divWin[4].fy}，最新年度股利未公告）`;
   return {
+    na, text,
     financial, cfMult, cfMultRaw, cfTTMps,
     valueLinePrice: isNum(cfTTMps) && isNum(cfMult) ? cfTTMps * cfMult : null,
     price, priceDate: stock.priceDate, shares,
@@ -119,19 +148,18 @@ export function summarize(stock, A, Q) {
     netMarginTTM: div(niTTM, revTTM),
     roeTTM: isNum(avgEq) && avgEq > 0 ? div(niTTM, avgEq) : null,
     negEquity: !!lastQ.negEquity,
-    roeStable: cnt5((a) => isNum(a.roe) && a.roe > 0.10),
-    revCagr3, epsCagr3,
+    roeStable: cnt5((a) => a.roe, (v) => v > 0.10),
+    revCagr3: revG, epsCagr3: epsG,
     debtRatio: financial ? null : lastQ.debtRatio, currentRatio: financial ? null : lastQ.currentRatio,
-    fcfPosYears: cnt5((a) => isNum(a.fcf) && a.fcf > 0),
+    fcfPosYears: cnt5((a) => a.fcf, (v) => v > 0),
     peNow, peHist,
-    peVsHist: div(peNow, peHist),
-    peg: isNum(peNow) && isNum(epsCagr3) && epsCagr3 > 0 ? peNow / (epsCagr3 * 100) : null,
+    peVsHist, peg,
     pb: isNum(lastQ.bvps) && lastQ.bvps > 0 ? div(price, lastQ.bvps) : null,
     bvps: lastQ.bvps,
     dpsTTM,
     yieldTTM: div(dpsTTM, price),
-    divYears: cnt5((a) => isNum(a.dps) && a.dps > 0),
-    epsDownYears: A.length >= 6 ? epsDownYears : null,
+    divYears,
+    epsDownYears,
     years: A.length,
   };
 }
