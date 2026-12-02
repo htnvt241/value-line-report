@@ -52,7 +52,7 @@ export function chartSVG(stock, series, S) {
   const price = S.price, pDate = S.priceDate;
   const vals = slots.flatMap((s) => [s.hi, s.lo, s.vl, s.cons]).concat([price]).filter((v) => isNum(v) && v > 0);
   if (!vals.length) return '<div class="muted">資料不足，無法畫圖</div>';
-  const lo = Math.min(...vals) * 0.85, hi = Math.max(...vals) * 1.25;
+  const lo = Math.min(...vals) * 0.8, hi = Math.max(...vals) * 1.45;
   const y = (v) => T + (1 - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * (H - T - B);
 
   // 背景：推估區
@@ -77,6 +77,20 @@ export function chartSVG(stock, series, S) {
   slots.forEach((s, i) => {
     if (isNum(s.hi) && isNum(s.lo)) g += `<rect x="${xc(i) - bw / 2}" y="${y(s.hi)}" width="${bw}" height="${Math.max(2, y(s.lo) - y(s.hi))}" class="hl-bar"/>`;
   });
+  // 文字標籤避免互相重疊：依序嘗試候選位置，挑第一個不撞到已放好標籤的
+  const placed = [];
+  const hit = (r) => placed.some((q) => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
+  const place = (cands, w, h) => {
+    for (const c of cands) {
+      const r = { x: c.anchor === 'end' ? c.x - w : c.anchor === 'middle' ? c.x - w / 2 : c.x, y: c.y - h + 3, w, h };
+      if (!hit(r) && r.y > T && r.y + r.h < H - B) { placed.push(r); return c; }
+    }
+    const c = cands[0];
+    placed.push({ x: c.x - w, y: c.y - h, w, h });
+    return c;
+  };
+  const tw = (txt, size) => String(txt).length * size * 0.62;
+
   // 線：實際＝實線，推估＝虛線＋空心點＋數字
   const line = (key, cls, labelAbove) => {
     const pts = slots.map((s, i) => ({ i, v: s[key], est: s.est })).filter((p) => isNum(p.v));
@@ -87,8 +101,13 @@ export function chartSVG(stock, series, S) {
     if (est.length) {
       out += `<path d="${path(act.length ? [act[act.length - 1], ...est] : est)}" class="${cls} dash"/>`;
       for (const p of est) {
-        out += `<circle cx="${xc(p.i)}" cy="${y(p.v)}" r="4.5" class="${cls}-pt"/>`;
-        out += `<text x="${xc(p.i) - 8}" y="${y(p.v) + (labelAbove ? -9 : 16)}" class="${cls}-lb" text-anchor="end">${fmt.num(p.v, p.v < 10 ? 2 : 0)}</text>`;
+        const cx = xc(p.i), cy = y(p.v), txt = fmt.num(p.v, p.v < 10 ? 2 : 0), w = tw(txt, 12);
+        placed.push({ x: cx - 5, y: cy - 5, w: 10, h: 10 });
+        const up = { x: cx - 8, y: cy - 8, anchor: 'end' }, dn = { x: cx - 8, y: cy + 17, anchor: 'end' };
+        const rt = { x: cx + 9, y: cy + 4, anchor: 'start' };
+        const c = place(labelAbove ? [up, rt, dn] : [dn, rt, up], w, 14);
+        out += `<circle cx="${cx}" cy="${cy}" r="4.5" class="${cls}-pt"/>`;
+        out += `<text x="${c.x}" y="${c.y}" class="${cls}-lb" text-anchor="${c.anchor}">${txt}</text>`;
       }
     }
     return out;
@@ -103,9 +122,20 @@ export function chartSVG(stock, series, S) {
     const frac = Math.min(0.95, Math.max(0.05, (new Date(pDate) - new Date(s.start)) / (new Date(s.end) - new Date(s.start) || 1)));
     const px = L + slotW * (i + frac);
     const md = `${+pDate.slice(5, 7)}/${+pDate.slice(8, 10)}`;
-    g += `<circle cx="${px}" cy="${y(price)}" r="6" class="last-pt"/>
-      <text x="${px}" y="${y(price) + 22}" class="last-lb" text-anchor="middle">${fmt.num(price)}</text>
-      <text x="${px}" y="${y(price) + 36}" class="last-sub" text-anchor="middle">${md} 收盤</text>`;
+    const py = y(price), txt = fmt.num(price), w = Math.max(tw(txt, 13), tw(md + ' 收盤', 11)) + 4;
+    // 候選位置：下方、上方、左方、右方（兩行字一起放）
+    const cands = [
+      { x: px, y: py + 22, anchor: 'middle' }, { x: px, y: py - 24, anchor: 'middle' },
+      { x: px - 10, y: py, anchor: 'end' }, { x: px + 10, y: py, anchor: 'start' },
+    ];
+    let c = cands[0];
+    for (const k of cands) {
+      const r = { x: k.anchor === 'end' ? k.x - w : k.anchor === 'middle' ? k.x - w / 2 : k.x, y: k.y - 13, w, h: 30 };
+      if (!hit(r) && r.y > T && r.y + r.h < H - B) { c = k; break; }
+    }
+    g += `<circle cx="${px}" cy="${py}" r="6" class="last-pt"/>
+      <text x="${c.x}" y="${c.y}" class="last-lb" text-anchor="${c.anchor}">${txt}</text>
+      <text x="${c.x}" y="${c.y + 14}" class="last-sub" text-anchor="${c.anchor}">${md} 收盤</text>`;
   }
 
   // 圖例
