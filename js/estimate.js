@@ -2,6 +2,16 @@
 import { ESTIMATE as E } from './config.js';
 import { isNum, clamp, median, mean, sum, growth, quantile, addDays } from './util.js';
 
+// 季配息公司：沿用最近一次已公布的季股利；其他：沿用去年同期
+function estDps(all, ly, eps, payoutQ) {
+  const known = all.filter((q) => !q.est && isNum(q.dps) && q.dps > 0);
+  const recent = all.filter((q) => !q.est).slice(-5);
+  const quarterlyPayer = recent.filter((q) => isNum(q.dps) && q.dps > 0).length >= 3;
+  if (quarterlyPayer && known.length) return known[known.length - 1].dps;
+  if (ly && isNum(ly.dps)) return ly.dps;
+  return isNum(payoutQ) && isNum(eps) ? eps * payoutQ : null;
+}
+
 // 季度推估：補滿「當前會計年度」，且至少往後推 2 季
 export function estimateQuarters(stock, Q, S) {
   const out = [];
@@ -50,7 +60,7 @@ export function estimateQuarters(stock, Q, S) {
       netMargin: margin, grossMargin: S.grossMarginTTM, opMargin: S.opMarginTTM,
       revYoY: ly ? growth(ly.revenue, revenue) : null,
       epsYoY: ly && isNum(ly.eps) && ly.eps > 0 && isNum(eps) ? eps / ly.eps - 1 : null,
-      dps: ly && isNum(ly.dps) ? ly.dps : (isNum(payoutQ) && isNum(eps) ? eps * payoutQ : null),
+      dps: estDps(all, ly, eps, payoutQ),
     };
     all.push(row);
     const l4 = all.slice(-4);
@@ -90,8 +100,11 @@ export function estimateAnnual(stock, A, Q, QE, S) {
   }
   const g2 = g * E.year2Decay;
   const rev2 = y1.revenue * (1 + g2);
-  const ni2 = isNum(margin3) ? rev2 * margin3 : null;
-  const y2 = { fy: fy1 + 1, revenue: rev2, netIncome: ni2, eps: isNum(ni2) && shares ? ni2 / shares : null, basis: `營收成長 ${(g2 * 100).toFixed(1)}% × 近 3 年平均淨利率` };
+  // 第二年淨利率：沿用第一年（第一年含實際季度時較貼近現況），否則用近 3 年平均
+  const m1 = isNum(y1.netIncome) && y1.revenue ? y1.netIncome / y1.revenue : null;
+  const m2 = isNum(m1) ? m1 : margin3;
+  const ni2 = isNum(m2) ? rev2 * m2 : null;
+  const y2 = { fy: fy1 + 1, revenue: rev2, netIncome: ni2, eps: isNum(ni2) && shares ? ni2 / shares : null, basis: `營收成長 ${(g2 * 100).toFixed(1)}% × ${isNum(m1) ? fy1 + ' 年推估淨利率' : '近 3 年平均淨利率'}` };
 
   let bv = lastA.bvps;
   for (const y of [y1, y2]) {
