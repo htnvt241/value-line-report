@@ -82,6 +82,7 @@ export async function loadTW(id, token) {
       grossProfit: pick(I, 'GrossProfit'),
       opIncome: pick(I, 'OperatingIncome'),
       pretax: pick(I, 'PreTaxIncome'),
+      nonop: pick(I, 'TotalNonoperatingIncomeAndExpense'),
       tax: pick(I, 'TAX'),
       netIncome: pick(I, 'EquityAttributableToOwnersOfParent', 'IncomeAfterTaxes'),
       eps: pick(I, 'EPS'),

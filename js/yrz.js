@@ -20,6 +20,22 @@ export const YRZ = {
 const NI = (q) => (q ? (isNum(q.niCommon) ? q.niCommon : q.netIncome) : null);
 const EQ = (q) => (q ? q.equity : null);
 const EQC = (q) => (q ? (isNum(q.equityCommon) ? q.equityCommon : q.equity) : null);
+// 一次性業外收益（台股）：某季業外收支明顯高於平常（近 8 季中位數、去年同季兩者較高者），
+// 超出的部分視為一次性收益（例如處分投資利益），依該季「淨利 ÷ 稅前」換算成稅後歸屬母公司後扣除。
+// 只扣收益、不加回損失（保守）。只用該季以前的資料判斷，畫歷史線時不會偷看未來。
+export function oneTimeGains(quarters) {
+  const adj = {};
+  quarters.forEach((q, i) => {
+    if (!isNum(q.nonop) || !isNum(q.pretax) || q.pretax <= 0 || !isNum(q.netIncome)) return;
+    const prev = quarters.slice(Math.max(0, i - 8), i).map((x) => x.nonop).filter(isNum);
+    if (prev.length < 4) return;
+    const ly = quarters[i - 4] && quarters[i - 4].fq === q.fq ? quarters[i - 4].nonop : null;
+    const base = Math.max(median(prev), isNum(ly) ? ly : -Infinity);
+    const excess = q.nonop - Math.max(0, base);
+    if (excess > 0.05 * q.pretax) adj[q.key] = excess * Math.min(1, Math.max(0, q.netIncome / q.pretax));
+  });
+  return adj;
+}
 const ttmOf = (qs, k) => (qs.length === 4 && qs.every((q) => isNum(q[k])) ? qs.reduce((a, q) => a + q[k], 0) : null);
 const sharesOf = (q) => (q ? (isNum(q.sharesOut) ? q.sharesOut : q.shares) : null);
 
@@ -101,7 +117,8 @@ export function valuate({ eps, nav0, roe, payout, price }) {
 // quarters：依時間排序的季資料（netIncome、equity、shares、ltAssets、buyback）
 // opts.cutoff：只用這一季（含）以前的資料（畫歷史線用）
 export function buildYrz(stock, opts = {}) {
-  let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q), eq: EQ(q), eqc: EQC(q) }));
+  const gains = stock.market === 'TW' ? oneTimeGains(stock.quarters) : {};
+  let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q) - (gains[q.key] || 0), oneTime: gains[q.key] || 0, eq: EQ(q), eqc: EQC(q) }));
   if (opts.cutoff) Q = Q.filter((q) => q.key <= opts.cutoff);
   if (Q.length < 4) return null;
   const lastQ = Q[Q.length - 1];
