@@ -86,7 +86,7 @@ code { background: #f1f4f8; padding: 1px 4px; border-radius: 3px; }
 
 @media (max-width: 760px) {
   .grid2 { grid-template-columns: 1fr; }
-  .tabs { margin-left: 0; }
+  .tabs, .tools { margin-left: 0; }
   #ticker { width: 150px; }
 }
 @media print {
@@ -188,7 +188,13 @@ code { background: #f1f4f8; padding: 1px 4px; border-radius: 3px; }
 .views { display: flex; gap: 0; border: 1px solid var(--accent); border-radius: 6px; overflow: hidden; }
 .views button { border: 0; border-radius: 0; background: transparent; color: var(--accent); font-weight: 600; }
 .views button.on { background: var(--accent); color: #fff; }
-.tabs .vl-only[hidden] { display: none; }
+.tools { display: flex; gap: 6px; margin-left: auto; }
+/* 第二列：Value Line 報告的分頁 */
+.subnav { flex-basis: 100%; display: flex; gap: 2px; margin: 2px -16px -10px; padding: 0 16px; border-top: 1px solid var(--line); background: #fafbfc; }
+.subnav[hidden] { display: none; }
+.subnav button { background: transparent; color: var(--muted); border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 7px 14px 5px; }
+.subnav button:hover { color: var(--accent); }
+.subnav button.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 button.small { padding: 3px 8px; font-size: 12px; }
 
 /* ===== 盈再表 ===== */

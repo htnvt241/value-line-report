@@ -4,26 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>價值線報告・盈再表</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=202612021443">
 </head>
 <body>
 <header class="top no-print">
-  <div class="brand">價值線報告產生器 <small>台股・美股</small></div>
+  <div class="brand">價值線報告・盈再表 <small>台股・美股</small></div>
   <form id="form">
     <input id="ticker" placeholder="代號或名稱：2330、聯發科、Apple" autocomplete="off" autofocus>
-    <button type="submit">產生報告</button>
+    <button type="submit">查詢</button>
   </form>
   <div class="eg">試試：<a href="#" data-eg="2330">2330</a> <a href="#" data-eg="2317">2317</a> <a href="#" data-eg="1216">1216</a> <a href="#" data-eg="AAPL">AAPL</a> <a href="#" data-eg="KO">KO</a></div>
   <nav class="views" aria-label="頁面">
     <button type="button" data-view="vl" class="on">Value Line 報告</button>
     <button type="button" data-view="yrz">盈再表</button>
   </nav>
-  <nav class="tabs">
-    <button data-tab="annual" class="on vl-only">年度報告</button>
-    <button data-tab="quarterly" class="vl-only">季度報告</button>
-    <button data-tab="score" class="vl-only">評分明細</button>
+  <div class="tools">
     <button id="print" type="button" class="ghost">列印 / 存 PDF</button>
     <button id="settings" type="button" class="ghost">設定</button>
+  </div>
+  <!-- 第二列：只屬於 Value Line 報告的分頁（切到盈再表時隱藏） -->
+  <nav class="subnav" aria-label="Value Line 報告分頁">
+    <button data-tab="annual" class="on">年度報告</button>
+    <button data-tab="quarterly">季度報告</button>
+    <button data-tab="score">評分明細</button>
   </nav>
 </header>
 <div id="status" class="status"></div>
@@ -34,6 +37,6 @@
     <p class="muted">台股資料來自 FinMind，美股資料來自 SEC EDGAR 與 Yahoo Finance。規則推估只是把近期數字往後外推，不是分析師預估。僅供研究參考，不構成投資建議。</p>
   </div>
 </main>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=202612021443"></script>
 </body>
 </html>
