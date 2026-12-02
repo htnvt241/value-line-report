@@ -44,7 +44,7 @@ function factsOf(gaap, concept) {
   return Object.values(c.units).flat().filter((f) => isNum(f.val));
 }
 // 依優先順序合併：同一期間取第一個有值的科目；同科目同期間取最新申報
-function merged(gaap, concepts, instant) {
+function merged(gaap, concepts, instant, pickMax) {
   const out = new Map();
   for (const concept of concepts) {
     const seen = new Map();
@@ -54,7 +54,7 @@ function merged(gaap, concepts, instant) {
       const prev = seen.get(k);
       if (!prev || f.filed > prev.filed) seen.set(k, f);
     }
-    for (const [k, f] of seen) if (!out.has(k)) out.set(k, f);
+    for (const [k, f] of seen) if (!out.has(k) || (pickMax && Math.abs(f.val) > Math.abs(out.get(k).val))) out.set(k, f);
   }
   return [...out.values()];
 }
@@ -130,7 +130,8 @@ export async function loadUS(input) {
   if (!Object.keys(gaap).length) throw new Error(`${input} 在 SEC 沒有 US-GAAP 財報資料（可能是外國公司，用 20-F / IFRS 申報）。`);
 
   const D = {}, I = {};
-  for (const k in DUR) D[k] = merged(gaap, DUR[k], false);
+  // 折舊攤銷：有些公司另有只含部分項目的科目（例如 MCD），同期間取最大的那個
+  for (const k in DUR) D[k] = merged(gaap, DUR[k], false, k === 'dep');
   for (const k in INST) I[k] = merged(gaap, INST[k], true);
   const deiShares = merged(dei, ['EntityCommonStockSharesOutstanding'], true);
 

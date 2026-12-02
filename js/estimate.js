@@ -117,7 +117,8 @@ export function estimateAnnual(stock, A, Q, QE, S) {
     y.dps = isNum(y.eps) ? Math.max(0, y.eps * payout) : null;
     y.revPS = shares ? y.revenue / shares : null;
     y.netMargin = isNum(y.netIncome) ? y.netIncome / y.revenue : null;
-    if (isNum(bv) && isNum(y.eps)) { bv = bv + y.eps - (y.dps || 0); y.bvps = bv; }
+    // 股東權益為負的公司（大量庫藏股）每股淨值無法用「淨值＋EPS−股利」推估
+    if (isNum(bv) && bv > 0 && isNum(y.eps)) { bv = bv + y.eps - (y.dps || 0); y.bvps = bv; }
     y.avgPE = peMid;
     y.cfPS = isNum(cfRatio) && isNum(y.eps) ? y.eps * cfRatio : null;
     y.payout = payout;
