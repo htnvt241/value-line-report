@@ -98,12 +98,13 @@ export const SCORING = {
       ],
     },
   ],
-  // 總分 → 等級
+  // 總分 → 等級（2026-12 用台股 50 支＋美股 106 支、約 1,200 個年度樣本校準）
+  // A＝前 5%、B＝接下來 15%（合計前 20%）、C＝中間 50%、D＝20%、E＝後 10%
   grades: [
     { min: 80, grade: 'A', label: '優' },
-    { min: 65, grade: 'B', label: '良' },
+    { min: 71, grade: 'B', label: '良' },
     { min: 50, grade: 'C', label: '普通' },
-    { min: 35, grade: 'D', label: '偏弱' },
+    { min: 36, grade: 'D', label: '偏弱' },
     { min: 0, grade: 'E', label: '弱' },
   ],
 };

@@ -183,6 +183,6 @@ export function scoreHTML(stock, S, sc) {
       ${d.metrics.map((m) => `<tr><th>${esc(m.name)}</th><td>${m.text ? esc(m.text) : f(m, m.value)}</td><td>${f(m, m.bad)}</td><td>${f(m, m.good)}</td><td>${m.weight}</td><td>${m.status === 'na' ? '不適用（不列入）' : m.status === 'missing' ? '<b class="neg">資料不足</b>' : fmt.pct(m.pts, 0)}</td></tr>`).join('')}
       </table>`).join('')}
     <h3>總分 ${isNum(sc.total) ? `${sc.total}　等級 ${sc.grade}（${sc.gradeLabel}）` : `—　${sc.gradeLabel}`}</h3>
-    <p class="muted">等級：${SCORING.grades.map((g) => `${g.grade} ≥ ${g.min}`).join('、')}</p>
+    <p class="muted">等級：${SCORING.grades.map((g) => `${g.grade}（${g.label}）≥ ${g.min}`).join('、')}。門檻依約 1,200 個台美股年度樣本校準：A 約前 5%、B 約前 20%、C 中間 50%、D 約 20%、E 約後 10%。</p>
   </div>`;
 }
