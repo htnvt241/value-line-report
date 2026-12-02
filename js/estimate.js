@@ -126,7 +126,7 @@ export function estimateAnnual(stock, A, Q, QE, S) {
   let longTerm = null;
   if (isNum(baseEps) && baseEps > 0 && isNum(peMid)) {
     const eps4 = baseEps * Math.pow(1 + gEps, 3);
-    const peLo = quantile(pe5, 0.25), peHi = quantile(pe5, 0.75);
+    const peLo = quantile(pe5, 0), peHi = quantile(pe5, 1); // 近 5 年最低～最高年均本益比
     const lo = eps4 * peLo, hi = eps4 * peHi, mid = eps4 * peMid;
     const price = stock.price;
     const ret = isNum(price) && price > 0 ? Math.pow(mid / price, 1 / 4) - 1 + (S.yieldTTM || 0) : null;

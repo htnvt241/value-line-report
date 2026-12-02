@@ -95,7 +95,10 @@ export function summarize(stock, A, Q) {
   for (let i = Math.max(1, A.length - 5); i < A.length; i++) if (isNum(A[i].eps) && isNum(A[i - 1].eps) && A[i].eps < A[i - 1].eps) epsDownYears++;
 
   const avgEq = mean([lastQ.equity, (Q[Q.length - 5] || {}).equity]);
+  // 金融業（銀行、保險、證券）負債比本來就高、也沒有流動比率，這兩項不列入評分
+  const financial = /金融|保險|銀行|證券|bank|insurance|savings institution|security brokers/i.test(stock.industry || '');
   return {
+    financial,
     price, priceDate: stock.priceDate, shares,
     revTTM, niTTM, epsTTM,
     revYoYTTM: growth(ttmPrev('revenue'), revTTM),
@@ -105,7 +108,7 @@ export function summarize(stock, A, Q) {
     roeTTM: div(niTTM, avgEq),
     roeStable: A5.filter((a) => isNum(a.roe) && a.roe > 0.10).length,
     revCagr3, epsCagr3,
-    debtRatio: lastQ.debtRatio, currentRatio: lastQ.currentRatio,
+    debtRatio: financial ? null : lastQ.debtRatio, currentRatio: financial ? null : lastQ.currentRatio,
     fcfPosYears: A5.filter((a) => isNum(a.fcf) && a.fcf > 0).length,
     peNow, peHist,
     peVsHist: div(peNow, peHist),

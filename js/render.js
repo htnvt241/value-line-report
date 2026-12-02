@@ -66,7 +66,7 @@ export function headerHTML(stock, S, sc, est) {
       <div class="box hl"><b>價值線價位</b><span>${fmt.num(fair)}</span><small>近四季 EPS × 5 年中位數本益比</small></div>
       <div class="box score g-${sc.grade}"><b>綜合評分</b><span>${isNum(sc.total) ? sc.total.toFixed(0) : '—'}</span><small>等級 ${sc.grade}（${sc.gradeLabel}）</small></div>
     </div>
-    ${lt ? `<div class="proj">規則推估 ${lt.label} 年：股價區間 <b>${fmt.num(lt.priceLo)} – ${fmt.num(lt.priceHi)}</b>（EPS ${fmt.num(lt.eps)} × 本益比 25–75 百分位），中值 ${fmt.num(lt.priceMid)}，換算含息年報酬約 <b>${fmt.pct(lt.annualReturn)}</b></div>` : ''}
+    ${lt ? `<div class="proj">規則推估 ${lt.label} 年：股價區間 <b>${fmt.num(lt.priceLo)} – ${fmt.num(lt.priceHi)}</b>（EPS ${fmt.num(lt.eps)} × 近 5 年年均本益比最低～最高），中值 ${fmt.num(lt.priceMid)}，換算含息年報酬約 <b>${fmt.pct(lt.annualReturn)}</b></div>` : ''}
   </div>`;
 }
 
@@ -225,6 +225,7 @@ export function scoreHTML(stock, S, sc) {
   const f = (m, v) => (m.fmt === 'pct' ? fmt.pct(v) : m.fmt === 'int' ? fmt.int(v) : fmt.x(v));
   return `<div class="report">
     <h2>${esc(stock.name)}（${esc(stock.ticker)}）評分明細</h2>
+    ${S.financial ? '<p class="note est-note">金融業的負債比、流動比率不適用，「財務安全」只看自由現金流。</p>' : ''}
     <p class="muted">五大面向各 ${100 / SCORING.dimensions.length} 分。每個指標在「差」到「好」之間線性給分，資料不足的指標略過、權重分給同面向其他指標。門檻可在 <code>js/config.js</code> 調整。</p>
     ${sc.dims.map((d) => `
       <h3>${d.name}　<span class="stars">${starStr(d.stars)}</span>　${isNum(d.score) ? d.score.toFixed(1) : '—'} / ${d.max}</h3>
