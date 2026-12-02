@@ -1,5 +1,5 @@
 // 輸入框自動完成：台股（代號 / 中文名稱）、美股（代號 / 英文公司名）
-import { CONFIG } from './config.js?v=202612021618';
+import { CONFIG } from './config.js?v=202612021623';
 
 const EXCLUDE = /ETF|ETN|Index|指數|受益證券|存託憑證|大盤|所有證券/;
 const MAX = 15;

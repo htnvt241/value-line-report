@@ -2,30 +2,53 @@
 // 來源：Yahoo Finance 英文 Description → 在瀏覽器用 Google 翻譯成繁體中文；
 //       台股另加公開資訊觀測站「公司基本資料」（產業別、主要經營業務、成立日期、地址、董事長、總經理）。
 // 抓到後存在瀏覽器 30 天；只在使用者點開 Profile 分頁時才抓，避免一次大量查詢。
-import { CONFIG } from './config.js?v=202612021618';
-import { idb } from './store.js?v=202612021618';
+import { CONFIG } from './config.js?v=202612021623';
+import { idb } from './store.js?v=202612021623';
 
 const TTL = 30 * 86400000;
 const W = () => CONFIG.WORKER_URL.replace(/\/$/, '');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// Google 翻譯（免費網址；被擋時丟出錯誤，改顯示英文）。長文切段，每段約 1,200 字元以內
-async function translate(en) {
-  const parts = [];
-  let cur = '';
-  for (const s of en.split(/(?<=[.;])\s+/)) {
-    if ((cur + ' ' + s).length > 1200 && cur) { parts.push(cur); cur = s; } else cur = cur ? cur + ' ' + s : s;
+// Google 翻譯（兩個免費網址輪流備援：一個被暫時封鎖就改用另一個，10 分鐘後再試原本的）
+// 長文切段（每段約 1,000 字元以內），一段一段送、中間稍停，避免短時間大量查詢被封鎖
+const ENDPOINTS = [
+  { url: (q) => 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-TW&dt=t&q=' + encodeURIComponent(q),
+    parse: (j) => j[0].map((x) => x[0]).join('') },
+  { url: (q) => 'https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=zh-TW&q=' + encodeURIComponent(q),
+    parse: (j) => (Array.isArray(j) ? (Array.isArray(j[0]) ? j[0][0] : j[0]) : '') },
+];
+const blockedUntil = [0, 0];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function translateChunk(q) {
+  let lastErr;
+  for (let i = 0; i < ENDPOINTS.length; i++) {
+    if (Date.now() < blockedUntil[i]) continue;
+    try {
+      const r = await fetch(ENDPOINTS[i].url(q));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const t = ENDPOINTS[i].parse(await r.json());
+      if (t) return t;
+      throw new Error('empty');
+    } catch (e) { lastErr = e; blockedUntil[i] = Date.now() + 10 * 60000; }
   }
-  if (cur) parts.push(cur);
-  const out = [];
-  for (const p of parts) {
-    const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-TW&dt=t&q=' + encodeURIComponent(p);
-    const r = await fetch(u);
-    if (!r.ok) throw new Error('翻譯服務回應 ' + r.status);
-    const j = await r.json();
-    out.push(j[0].map((x) => x[0]).join(''));
-  }
-  return out.join('');
+  throw lastErr || new Error('翻譯服務暫時無法使用');
+}
+let chain = Promise.resolve();
+function translate(en) {
+  // 全站同一時間只翻一份簡介
+  const job = chain.then(async () => {
+    const parts = [];
+    let cur = '';
+    for (const s of en.split(/(?<=[.;])\s+/)) {
+      if ((cur + ' ' + s).length > 1000 && cur) { parts.push(cur); cur = s; } else cur = cur ? cur + ' ' + s : s;
+    }
+    if (cur) parts.push(cur);
+    const out = [];
+    for (const p of parts) { out.push(await translateChunk(p)); await sleep(300); }
+    return out.join('');
+  });
+  chain = job.catch(() => {});
+  return job;
 }
 
 const rocToAD = (s) => {
