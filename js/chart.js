@@ -77,6 +77,15 @@ export function chartSVG(stock, series, S) {
   slots.forEach((s, i) => {
     if (isNum(s.hi) && isNum(s.lo)) g += `<rect x="${xc(i) - bw / 2}" y="${y(s.hi)}" width="${bw}" height="${Math.max(2, y(s.lo) - y(s.hi))}" class="hl-bar"/>`;
   });
+  // 最新收盤點的位置（先算好，讓文字標籤避開它和高低價柱）
+  let dot = null;
+  if (isNum(price) && pDate) {
+    let i = slots.findIndex((s) => pDate >= s.start && pDate <= s.end);
+    if (i < 0) i = pDate > slots[n - 1].end ? n - 1 : 0;
+    const s = slots[i];
+    const frac = Math.min(0.95, Math.max(0.05, (new Date(pDate) - new Date(s.start)) / (new Date(s.end) - new Date(s.start) || 1)));
+    dot = { x: L + slotW * (i + frac), y: y(price) };
+  }
   // 文字標籤避免互相重疊：依序嘗試候選位置，挑第一個不撞到已放好標籤的
   const placed = [];
   const hit = (r) => placed.some((q) => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
@@ -90,6 +99,9 @@ export function chartSVG(stock, series, S) {
     return c;
   };
   const tw = (txt, size) => String(txt).length * size * 0.62;
+  slots.forEach((s, i) => { if (isNum(s.hi) && isNum(s.lo)) placed.push({ x: xc(i) - bw / 2, y: y(s.hi), w: bw, h: Math.max(2, y(s.lo) - y(s.hi)) }); });
+  const dotRect = dot ? { x: dot.x - 7, y: dot.y - 7, w: 14, h: 14 } : null;
+  if (dotRect) placed.push(dotRect);
 
   // 線：實際＝實線，推估＝虛線＋空心點＋數字
   const line = (key, cls, labelAbove) => {
@@ -104,8 +116,9 @@ export function chartSVG(stock, series, S) {
         const cx = xc(p.i), cy = y(p.v), txt = fmt.num(p.v, p.v < 10 ? 2 : 0), w = tw(txt, 12);
         placed.push({ x: cx - 5, y: cy - 5, w: 10, h: 10 });
         const up = { x: cx - 8, y: cy - 8, anchor: 'end' }, dn = { x: cx - 8, y: cy + 17, anchor: 'end' };
-        const rt = { x: cx + 9, y: cy + 4, anchor: 'start' };
-        const c = place(labelAbove ? [up, rt, dn] : [dn, rt, up], w, 14);
+        const upR = { x: cx + 8, y: cy - 8, anchor: 'start' }, dnR = { x: cx + 8, y: cy + 17, anchor: 'start' };
+        const rt = { x: cx + 9, y: cy + 4, anchor: 'start' }, lf = { x: cx - 9, y: cy + 4, anchor: 'end' };
+        const c = place(labelAbove ? [up, upR, rt, lf, dn, dnR] : [dn, dnR, rt, lf, up, upR], w, 14);
         out += `<circle cx="${cx}" cy="${cy}" r="4.5" class="${cls}-pt"/>`;
         out += `<text x="${c.x}" y="${c.y}" class="${cls}-lb" text-anchor="${c.anchor}">${txt}</text>`;
       }
@@ -115,19 +128,16 @@ export function chartSVG(stock, series, S) {
   g += line('cons', 'cons', false) + line('vl', 'vl', true);
 
   // 最新收盤：橘點（放在所屬期間格內的相對位置）
-  if (isNum(price) && pDate) {
-    let i = slots.findIndex((s) => pDate >= s.start && pDate <= s.end);
-    if (i < 0) i = pDate > slots[n - 1].end ? n - 1 : 0;
-    const s = slots[i];
-    const frac = Math.min(0.95, Math.max(0.05, (new Date(pDate) - new Date(s.start)) / (new Date(s.end) - new Date(s.start) || 1)));
-    const px = L + slotW * (i + frac);
+  if (dot) {
+    const px = dot.x;
     const md = `${+pDate.slice(5, 7)}/${+pDate.slice(8, 10)}`;
     const py = y(price), txt = fmt.num(price), w = Math.max(tw(txt, 13), tw(md + ' 收盤', 11)) + 4;
     // 候選位置：下方、上方、左方、右方（兩行字一起放）
     const cands = [
-      { x: px, y: py + 22, anchor: 'middle' }, { x: px, y: py - 24, anchor: 'middle' },
-      { x: px - 10, y: py, anchor: 'end' }, { x: px + 10, y: py, anchor: 'start' },
+      { x: px, y: py + 22, anchor: 'middle' }, { x: px, y: py + 42, anchor: 'middle' }, { x: px, y: py - 24, anchor: 'middle' },
+      { x: px - 10, y: py, anchor: 'end' }, { x: px + 10, y: py, anchor: 'start' }, { x: px, y: py + 62, anchor: 'middle' },
     ];
+    placed.splice(placed.indexOf(dotRect), 1); // 收盤點本身不擋自己的標籤
     let c = cands[0];
     for (const k of cands) {
       const r = { x: k.anchor === 'end' ? k.x - w : k.anchor === 'middle' ? k.x - w / 2 : k.x, y: k.y - 13, w, h: 30 };
