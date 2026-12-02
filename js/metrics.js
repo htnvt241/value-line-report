@@ -47,6 +47,7 @@ export function buildAnnual(stock) {
     d.avgPrice = ps.avgPrice; d.high = ps.high; d.low = ps.low;
     d.avgPE = isNum(d.avgPrice) && isNum(d.eps) && d.eps > 0 ? d.avgPrice / d.eps : null;
     d.avgYield = div(d.dps, d.avgPrice);
+    d.avgPB = isNum(d.bvps) && d.bvps > 0 ? div(d.avgPrice, d.bvps) : null;
     return d;
   });
   rows.forEach((r, i) => {
@@ -106,7 +107,10 @@ export function summarize(stock, A, Q) {
 
   const avgEq = mean([lastQ.equity, (Q[Q.length - 5] || {}).equity]);
   // 金融業（銀行、保險、證券）負債比本來就高、也沒有流動比率，這兩項不列入評分
-  const financial = /金融|保險|銀行|證券|bank|insurance|savings institution|security brokers/i.test(stock.industry || '');
+  // 台股看產業別；美股看 SEC 產業代碼 SIC 6000–6799（銀行、保險、證券），不含不動產投資信託 6798
+  const financial = stock.market === 'US'
+    ? (isNum(stock.sic) ? stock.sic >= 6000 && stock.sic <= 6799 && stock.sic !== 6798 : /bank|insurance|savings institution|security brokers/i.test(stock.industry || ''))
+    : /金融/.test(stock.industry || '');
   // 價值線倍數：近 10 年「年均股價 ÷ 每股現金流」的中位數
   const cfMultRaw = median(A.slice(-10).map((a) => (isNum(a.avgPrice) && isNum(a.cfPS) && a.cfPS > 0 ? a.avgPrice / a.cfPS : null)));
   const cfMult = isNum(cfMultRaw) ? Math.round(cfMultRaw) : null;
@@ -119,10 +123,22 @@ export function summarize(stock, A, Q) {
     if (divWin.every((a) => isNum(a.dps))) divYears = divWin.filter((a) => a.dps > 0).length;
   }
 
+  // ===== 金融業專用指標 =====
+  const avgAssets = mean([lastQ.assets, (Q[Q.length - 5] || {}).assets]);
+  const roaTTM = isNum(avgAssets) && avgAssets > 0 ? div(niTTM, avgAssets) : null;
+  const roe8Years = cnt5((a) => a.roe, (v) => v > 0.08);
+  const A6b = A.slice(-6);
+  const bvpsCagr5 = A6b.length === 6 ? cagr(A6b[0].bvps, A6b[5].bvps, 5) : null;
+  const equityRatio = div(lastQ.equity, lastQ.assets);
+  const lossYears5 = cnt5((a) => a.eps, (v) => v < 0);
+  const pbHist = full5 && A5.filter((a) => isNum(a.avgPB)).length >= 3 ? median(A5.map((a) => a.avgPB)) : null;
+  const pbNow = isNum(lastQ.bvps) && lastQ.bvps > 0 && isNum(price) ? price / lastQ.bvps : null;
+  const pbVsHist = div(pbNow, pbHist);
+
   // 「不適用」（na）和「資料不足」不同：不適用的指標不列入、由同面向其他指標補權重；資料不足則整個面向不給分
   const na = [], text = {};
   // 金融業：沒有「營業利益」科目，負債比、流動比率、自由現金流的概念也不適用
-  if (financial) { na.push('debtRatio', 'currentRatio', 'fcfPosYears', 'opMarginTTM'); text.opMarginTTM = '金融業不適用'; text.fcfPosYears = '金融業不適用'; }
+  // （金融業改用專用評分標準，見 config.js 的 financialDimensions）
   if (lastQ.negEquity) { na.push('roeTTM', 'roeStable'); text.roeTTM = '權益為負'; text.roeStable = '權益為負'; }
   let epsG = epsCagr3, revG = revCagr3;
   if (A3.length === 4 && !isNum(epsG) && A3.every((a) => isNum(a.eps))) {
@@ -139,6 +155,7 @@ export function summarize(stock, A, Q) {
   if (isNum(divYears) && divWin !== A5) text.divYears = `${divYears}（${divWin[0].fy}–${divWin[4].fy}，最新年度股利未公告）`;
   return {
     na, text,
+    roaTTM, roe8Years, bvpsCagr5, equityRatio, lossYears5, pbHist, pbVsHist,
     financial, cfMult, cfMultRaw, cfTTMps,
     valueLinePrice: isNum(cfTTMps) && isNum(cfMult) ? cfTTMps * cfMult : null,
     price, priceDate: stock.priceDate, shares,
@@ -151,7 +168,7 @@ export function summarize(stock, A, Q) {
     negEquity: !!lastQ.negEquity,
     roeStable: cnt5((a) => a.roe, (v) => v > 0.10),
     revCagr3: revG, epsCagr3: epsG,
-    debtRatio: financial ? null : lastQ.debtRatio, currentRatio: financial ? null : lastQ.currentRatio,
+    debtRatio: lastQ.debtRatio, currentRatio: lastQ.currentRatio,
     fcfPosYears: cnt5((a) => a.fcf, (v) => v > 0),
     peNow, peHist,
     peVsHist, peg,

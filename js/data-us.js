@@ -253,7 +253,7 @@ export async function loadUS(input) {
   const startYear = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   return {
     market: 'US', ticker: sym, name: factsJ.entityName || subs.name || sym,
-    industry: subs.sicDescription || '', exchange: (subs.exchanges || [])[0] || '',
+    industry: subs.sicDescription || '', sic: subs.sic ? +subs.sic : null, exchange: (subs.exchanges || [])[0] || '',
     currency: 'USD', moneyUnit: 'mil',
     price, priceDate, monthly: monthly.filter((m) => +m.ym.slice(0, 4) >= startYear),
     quarters: quarters.filter((q) => q.fy >= startYear),

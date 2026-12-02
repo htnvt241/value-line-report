@@ -8,14 +8,15 @@ const lin = (v, bad, good) => clamp((v - bad) / (good - bad), 0, 1);
 export function score(S) {
   const na = new Set(S.na || []);
   let missingCount = 0;
-  const dims = SCORING.dimensions.map((d) => {
+  const set = S.financial ? SCORING.financialDimensions : SCORING.dimensions;
+  const dims = set.map((d) => {
     const metrics = d.metrics.map((m) => {
       const v = S[m.key];
       const status = na.has(m.key) ? 'na' : isNum(v) ? 'ok' : 'missing';
       if (status === 'missing') missingCount++;
       return { ...m, value: v, status, text: (S.text || {})[m.key], pts: status === 'ok' ? lin(v, m.bad, m.good) : null };
     });
-    const max = 100 / SCORING.dimensions.length;
+    const max = 100 / set.length;
     const missing = metrics.filter((m) => m.status === 'missing').length;
     const used = metrics.filter((m) => m.status === 'ok');
     let ratio = null, status = 'ok';
@@ -33,7 +34,7 @@ export function score(S) {
     ? Math.round((scored.reduce((s, d) => s + d.score, 0) / scored.reduce((s, d) => s + d.max, 0)) * 100) : null;
   const g = isNum(total) ? SCORING.grades.find((x) => total >= x.min) : null;
   return {
-    dims, total, missingCount,
+    dims, total, missingCount, financial: !!S.financial,
     grade: g ? g.grade : '—',
     gradeLabel: g ? g.label : `資料不足（缺 ${missingCount} 項）`,
   };

@@ -174,8 +174,15 @@ export function chartFrame(stock, series) {
 // ===== 右側資訊欄 =====
 function starStr(n) { return isNum(n) ? '★'.repeat(n) + '☆'.repeat(5 - n) : '—'; }
 
-export function scoreBoxHTML(S, sc, title = '評分', sub = '★ 越多越好') {
-  const notes = {
+export function scoreBoxHTML(S, sc, title = '評分', sub = null) {
+  if (sub === null) sub = S.financial ? '金融業標準' : '★ 越多越好';
+  const notes = S.financial ? {
+    profit: `ROE ${fmt.pct(S.roeTTM)}；ROA ${fmt.pct(S.roaTTM, 2)}`,
+    growth: `5年淨值 CAGR ${fmt.pct(S.bvpsCagr5)}`,
+    safety: `權益÷資產 ${fmt.pct(S.equityRatio)}`,
+    value: `PB÷5年中位 ${fmt.x(S.pbVsHist)}`,
+    dividend: `殖利率 ${fmt.pct(S.yieldTTM)}`,
+  } : {
     profit: S.negEquity ? `權益為負；營益率 ${fmt.pct(S.opMarginTTM)}` : `ROE ${fmt.pct(S.roeTTM)}`,
     growth: `3年營收 CAGR ${fmt.pct(S.revCagr3)}`,
     safety: S.financial ? `近5年 FCF 正 ${fmt.int(S.fcfPosYears)} 年` : `負債比 ${fmt.pct(S.debtRatio)}`,

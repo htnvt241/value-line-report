@@ -20,7 +20,7 @@ export function headerHTML(stock, S, sc, est) {
       <div class="box"><b>股價淨值比</b><span>${fmt.x(S.pb, 2)}</span><small>${S.negEquity ? '股東權益為負，不適用' : '每股淨值 ' + fmt.num(S.bvps)}</small></div>
       <div class="box"><b>殖利率</b><span>${fmt.pct(S.yieldTTM)}</span><small>近一年股利 ${fmt.num(S.dpsTTM)}</small></div>
       <div class="box hl"><b>價值線價位</b><span>${fmt.num(fair)}</span><small>近四季每股現金流 × ${fmt.x(S.cfMult, 0)}</small></div>
-      <div class="box score g-${sc.grade}"><b>綜合評分</b><span>${isNum(sc.total) ? sc.total.toFixed(0) : '—'}</span><small>${isNum(sc.total) ? `等級 ${sc.grade}（${sc.gradeLabel}）` : sc.gradeLabel}</small></div>
+      <div class="box score g-${sc.grade}"><b>綜合評分</b><span>${isNum(sc.total) ? sc.total.toFixed(0) : '—'}</span><small>${isNum(sc.total) ? `等級 ${sc.grade}（${sc.gradeLabel}）` : sc.gradeLabel}${sc.financial ? '｜金融業標準' : ''}</small></div>
     </div>
   </div>`;
 }
@@ -172,11 +172,11 @@ function notesHTML(stock) {
 
 // ===== 評分說明頁 =====
 export function scoreHTML(stock, S, sc) {
-  const f = (m, v) => (m.fmt === 'pct' ? fmt.pct(v) : m.fmt === 'int' ? fmt.int(v) : fmt.x(v));
+  const f = (m, v) => (m.fmt === 'pct' ? fmt.pct(v) : m.fmt === 'pct2' ? fmt.pct(v, 2) : m.fmt === 'int' ? fmt.int(v) : fmt.x(v));
   return `<div class="report">
     <h2>${esc(stock.name)}（${esc(stock.ticker)}）評分明細</h2>
-    ${S.financial ? '<p class="note est-note">金融業的營業利益率、負債比、流動比率、自由現金流不適用：「獲利能力」只看 ROE，「財務安全」不計分，總分由其他四個面向換算成 100 分。</p>' : ''}
-    <p class="muted">五大面向各 ${100 / SCORING.dimensions.length} 分。每個指標在「差」到「好」之間線性給分。任一指標資料不足，該面向就不計分，總分也標「資料不足」；「不適用」的指標（例如金融業的負債比）則略過，由同面向其他指標補權重。門檻可在 <code>js/config.js</code> 調整。</p>
+    ${S.financial ? '<p class="note est-note"><b>本報告採用金融業評分標準。</b>金融業的營收含投資損益、波動大，本益比也隨 EPS 大幅起伏，因此改看 ROE／ROA、每股淨值成長、股東權益÷總資產、股價淨值比與殖利率。銀行資本適足率、逾放比、保險 RBC 等專業指標免費資料取不到，「財務安全」以「權益÷資產」替代。</p>' : ''}
+    <p class="muted">五大面向各 20 分。每個指標在「差」到「好」之間線性給分。任一指標資料不足，該面向就不計分，總分也標「資料不足」；「不適用」的指標（例如金融業的負債比）則略過，由同面向其他指標補權重。門檻可在 <code>js/config.js</code> 調整。</p>
     ${sc.dims.map((d) => `
       <h3>${d.name}　<span class="stars">${d.status === 'missing' ? `資料不足（缺 ${d.missing} 項，不計分）` : d.status === 'na' ? '不適用' : starStr(d.stars)}</span>　${isNum(d.score) ? d.score.toFixed(1) + ' / ' + d.max : ''}</h3>
       <table class="stat score-t"><tr><th>指標</th><th>數值</th><th>差</th><th>好</th><th>權重</th><th>得分率</th></tr>

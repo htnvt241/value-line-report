@@ -58,6 +58,46 @@ export const SCORING = {
       ],
     },
   ],
+  // 金融業（銀行、保險、證券、金控）專用：營收、本益比、營業利益對金融業意義不大，改看 ROE/ROA、淨值、股價淨值比
+  financialDimensions: [
+    {
+      key: 'profit', name: '獲利能力',
+      metrics: [
+        { key: 'roeTTM', name: 'ROE（近四季）', bad: 0.05, good: 0.13, weight: 2, fmt: 'pct' },
+        { key: 'roaTTM', name: 'ROA 資產報酬率（近四季）', bad: 0.003, good: 0.01, weight: 1, fmt: 'pct2' },
+        { key: 'roe8Years', name: '近5年 ROE > 8% 的年數', bad: 0, good: 5, weight: 1, fmt: 'int' },
+      ],
+    },
+    {
+      key: 'growth', name: '成長能力',
+      metrics: [
+        { key: 'bvpsCagr5', name: '每股淨值 5 年年複合成長率', bad: 0, good: 0.08, weight: 1, fmt: 'pct' },
+        { key: 'epsCagr3', name: 'EPS 3 年年複合成長率', bad: -0.05, good: 0.15, weight: 1, fmt: 'pct' },
+      ],
+    },
+    {
+      key: 'safety', name: '財務安全',
+      metrics: [
+        { key: 'equityRatio', name: '股東權益 ÷ 總資產', bad: 0.05, good: 0.10, weight: 1, fmt: 'pct' },
+        { key: 'lossYears5', name: '近5年虧損的年數', bad: 2, good: 0, weight: 1, fmt: 'int' },
+      ],
+    },
+    {
+      key: 'value', name: '價值（估值）',
+      metrics: [
+        { key: 'pbVsHist', name: '目前股價淨值比 ÷ 5 年中位數', bad: 1.4, good: 0.7, weight: 2, fmt: 'x' },
+        { key: 'peVsHist', name: '目前本益比 ÷ 5 年中位數本益比', bad: 1.4, good: 0.7, weight: 1, fmt: 'x' },
+      ],
+    },
+    {
+      key: 'dividend', name: '股利與穩定度',
+      metrics: [
+        { key: 'divYears', name: '近5年有配息的年數', bad: 0, good: 5, weight: 1, fmt: 'int' },
+        { key: 'yieldTTM', name: '現金殖利率（近一年）', bad: 0.02, good: 0.06, weight: 1, fmt: 'pct' },
+        { key: 'epsDownYears', name: '近5年 EPS 衰退的年數', bad: 4, good: 0, weight: 1, fmt: 'int' },
+      ],
+    },
+  ],
   // 總分 → 等級
   grades: [
     { min: 80, grade: 'A', label: '優' },
