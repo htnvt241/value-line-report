@@ -266,3 +266,10 @@ body.view-yrz main { max-width: 1410px; }
 .yprof { font-size: 13.5px; line-height: 1.75; padding: 4px 2px; }
 .yprof p { margin: 6px 0; }
 .ytabs button { padding: 7px 10px; }
+
+/* 右側框：預留捲軸空間（不蓋到字）、不出現左右捲動；表格縮小一點以放進 360px 寬 */
+.ycard .ytab-body { scrollbar-gutter: stable; overflow-x: hidden; }
+.ycard .ytab-body table.ytbl { font-size: 12px; table-layout: auto; }
+.ycard .ytab-body table.ytbl th, .ycard .ytab-body table.ytbl td { padding: 3px 4px; }
+.ycard .ytab-body table.calc th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+.ycard .ytab-body table.calc input { width: 108px; font-size: 11.5px; padding: 1px 2px; }
