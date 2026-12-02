@@ -40,8 +40,8 @@ const INST = {
 function factsOf(gaap, concept) {
   const c = gaap[concept];
   if (!c) return [];
-  const unit = Object.keys(c.units)[0];
-  return (c.units[unit] || []).filter((f) => isNum(f.val));
+  // 有些公司同一科目分在多個單位（例如 EPS 同時有 pure 和 USD/shares），全部合併
+  return Object.values(c.units).flat().filter((f) => isNum(f.val));
 }
 // 依優先順序合併：同一期間取第一個有值的科目；同科目同期間取最新申報
 function merged(gaap, concepts, instant) {
