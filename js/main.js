@@ -1,18 +1,34 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021527';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021527';
-import { buildYrz, historySteps } from './yrz.js?v=202612021527';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021527';
-import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612021527';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021527';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021527';
-import { score } from './scoring.js?v=202612021527';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021527';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021527';
-import { attachSuggest } from './suggest.js?v=202612021527';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612021527';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021534';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021534';
+import { buildYrz, historySteps } from './yrz.js?v=202612021534';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021534';
+import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612021534';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021534';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021534';
+import { score } from './scoring.js?v=202612021534';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021534';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021534';
+import { attachSuggest } from './suggest.js?v=202612021534';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612021534';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
+
+// ===== 網站更新後自動換新版 =====
+// 瀏覽器會把網頁本身暫存約 10 分鐘，期間可能還在跑舊版。開啟時向 GitHub 要一份最新的網頁（同時更新暫存），
+// 版本號跟自己不同就重新整理一次（用 sessionStorage 防止重複重整）。
+(async () => {
+  try {
+    const mine = new URL(import.meta.url).searchParams.get('v');
+    if (!mine) return;
+    const txt = await (await fetch(location.href, { cache: 'reload' })).text();
+    const m = txt.match(/js\/main\.js\?v=(\d+)/);
+    if (m && m[1] !== mine && sessionStorage.getItem('reloadedFor') !== m[1]) {
+      sessionStorage.setItem('reloadedFor', m[1]);
+      location.reload();
+    }
+  } catch {}
+})();
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
 
 let current = null;
