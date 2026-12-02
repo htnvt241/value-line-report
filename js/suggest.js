@@ -14,17 +14,24 @@ function cacheSet(k, d) { try { localStorage.setItem(k, JSON.stringify({ t: Date
 function loadTW() {
   if (twList) return Promise.resolve(twList);
   if (twLoading) return twLoading;
-  const c = cacheGet('twList', 86400000);
+  const c = cacheGet('twList2', 86400000);
   if (c) return Promise.resolve((twList = c));
   twLoading = fetch(`${CONFIG.FINMIND_URL}?dataset=TaiwanStockInfo`).then((r) => r.json()).then((j) => {
     const m = new Map();
-    for (const r of j.data || []) {
+    // 已下市的股票資料日期會停在過去：只保留最近 30 天內還有更新的
+    const rows = j.data || [];
+    const maxDate = rows.reduce((a, r) => (r.date > a ? r.date : a), '');
+    const cutoff = new Date(new Date(maxDate).getTime() - 30 * 86400000).toISOString().slice(0, 10);
+    const latest = new Map();
+    for (const r of rows) if (!latest.has(r.stock_id) || r.date > latest.get(r.stock_id)) latest.set(r.stock_id, r.date);
+    for (const r of rows) {
+      if (latest.get(r.stock_id) < cutoff) continue;
       if (!/^\d{4}$/.test(r.stock_id) || EXCLUDE.test(r.industry_category)) continue;
       const prev = m.get(r.stock_id);
       if (!prev || prev.ind === '電子工業') m.set(r.stock_id, { id: r.stock_id, name: r.stock_name, ind: r.industry_category, ex: r.type === 'emerging' ? '興櫃' : r.type === 'tpex' ? '上櫃' : '上市' });
     }
     twList = [...m.values()].sort((a, b) => a.id.localeCompare(b.id));
-    cacheSet('twList', twList);
+    cacheSet('twList2', twList);
     return twList;
   }).catch(() => (twList = []));
   return twLoading;
