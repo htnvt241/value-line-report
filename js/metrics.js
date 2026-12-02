@@ -86,7 +86,9 @@ export function summarize(stock, A, Q) {
   const price = stock.price;
 
   const A5 = A.slice(-5), A3 = A.slice(-4);
-  const peHist = median(A5.map((a) => a.avgPE));
+  const full5 = A5.length === 5; // 「近 5 年」指標要湊滿 5 年才算，否則標資料不足（不列入計分）
+  const cnt5 = (fn) => (full5 ? A5.filter(fn).length : null);
+  const peHist = full5 && A5.filter((a) => isNum(a.avgPE)).length >= 3 ? median(A5.map((a) => a.avgPE)) : null;
   const peNow = isNum(price) && isNum(epsTTM) && epsTTM > 0 ? price / epsTTM : null;
   const epsCagr3 = A3.length === 4 ? cagr(A3[0].eps, A3[3].eps, 3) : null;
   const revCagr3 = A3.length === 4 ? cagr(A3[0].revenue, A3[3].revenue, 3) : null;
@@ -117,10 +119,10 @@ export function summarize(stock, A, Q) {
     netMarginTTM: div(niTTM, revTTM),
     roeTTM: isNum(avgEq) && avgEq > 0 ? div(niTTM, avgEq) : null,
     negEquity: !!lastQ.negEquity,
-    roeStable: A5.filter((a) => isNum(a.roe) && a.roe > 0.10).length,
+    roeStable: cnt5((a) => isNum(a.roe) && a.roe > 0.10),
     revCagr3, epsCagr3,
     debtRatio: financial ? null : lastQ.debtRatio, currentRatio: financial ? null : lastQ.currentRatio,
-    fcfPosYears: A5.filter((a) => isNum(a.fcf) && a.fcf > 0).length,
+    fcfPosYears: cnt5((a) => isNum(a.fcf) && a.fcf > 0),
     peNow, peHist,
     peVsHist: div(peNow, peHist),
     peg: isNum(peNow) && isNum(epsCagr3) && epsCagr3 > 0 ? peNow / (epsCagr3 * 100) : null,
@@ -128,8 +130,8 @@ export function summarize(stock, A, Q) {
     bvps: lastQ.bvps,
     dpsTTM,
     yieldTTM: div(dpsTTM, price),
-    divYears: A5.filter((a) => isNum(a.dps) && a.dps > 0).length,
-    epsDownYears: A.length >= 2 ? epsDownYears : null,
+    divYears: cnt5((a) => isNum(a.dps) && a.dps > 0),
+    epsDownYears: A.length >= 6 ? epsDownYears : null,
     years: A.length,
   };
 }

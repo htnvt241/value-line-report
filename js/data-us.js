@@ -123,7 +123,7 @@ export async function loadUS(input) {
   const [factsJ, subs, chart] = await Promise.all([
     getJSON(`/sec/facts/CIK${cik}`),
     getJSON(`/sec/submissions/CIK${cik}`).catch(() => ({})),
-    getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=${CONFIG.YEARS + 2}y&interval=1mo&events=div`).catch(() => null),
+    getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=max&interval=1mo&events=div`).catch(() => null),
   ]);
   const gaap = (factsJ.facts && factsJ.facts['us-gaap']) || {};
   const dei = (factsJ.facts && factsJ.facts.dei) || {};
@@ -250,12 +250,12 @@ export async function loadUS(input) {
   const lastShares = deiShares.sort((a, b) => (a.end < b.end ? 1 : -1))[0];
   if (lastShares && quarters.length) { quarters[quarters.length - 1].sharesOut = lastShares.val; fixShareScale(quarters); }
 
-  const startYear = new Date().getFullYear() - CONFIG.YEARS - 1;
+  const startYear = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   return {
     market: 'US', ticker: sym, name: factsJ.entityName || subs.name || sym,
     industry: subs.sicDescription || '', exchange: (subs.exchanges || [])[0] || '',
     currency: 'USD', moneyUnit: 'mil',
-    price, priceDate, monthly,
+    price, priceDate, monthly: monthly.filter((m) => +m.ym.slice(0, 4) >= startYear),
     quarters: quarters.filter((q) => q.fy >= startYear),
     annual: annual.filter((a) => a.fy >= startYear),
     fiscalYearEnd: subs.fiscalYearEnd || '',

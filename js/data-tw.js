@@ -37,7 +37,7 @@ const qOf = (date) => ({ fy: +date.slice(0, 4), fq: Math.round(+date.slice(5, 7)
 const pick = (o, ...keys) => { for (const k of keys) if (o && isNum(o[k])) return o[k]; return null; };
 
 export async function loadTW(id, token) {
-  const y0 = new Date().getFullYear() - CONFIG.YEARS - 1;
+  const y0 = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   const start = `${y0}-01-01`;
   const [info, is, bs, cf, price, dv, mrev] = await Promise.all([
     fm('TaiwanStockInfo', id, null, token),

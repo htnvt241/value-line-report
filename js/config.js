@@ -7,6 +7,7 @@ export const CONFIG = {
   FINMIND_URL: 'https://api.finmindtrade.com/api/v4/data',
 
   YEARS: 10,       // 年度報告顯示幾年
+  HISTORY_YEARS: 16, // 實際抓幾年資料：比顯示多 6 年，最早那幾年的「近 5 年」指標才算得出來
   QUARTERS: 12,    // 季度報告顯示幾季
 };
 
