@@ -2,7 +2,7 @@
 export const CONFIG = {
   // Cloudflare Worker 網址：部署好之後把網址貼在這裡（美股需要；台股不需要）
   // 例如 'https://value-line-report.你的帳號.workers.dev'
-  WORKER_URL: '',
+  WORKER_URL: 'https://value-line-report.lobogaw.workers.dev',
 
   FINMIND_URL: 'https://api.finmindtrade.com/api/v4/data',
 
