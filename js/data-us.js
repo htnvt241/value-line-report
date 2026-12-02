@@ -73,6 +73,28 @@ const fyLabel = (end) => {
   return m === 1 && d <= 10 ? y - 1 : y; // 52/53 週制在 1 月初結束的，算前一年
 };
 
+// 股票分割調整：SEC 舊年度的 EPS、股利、股數是「當時」的數字（例如 Apple 2020 年 1 拆 4 前）。
+// 偵測股數突然跳成約 1.5 倍以上（或縮成 2/3 以下），把之前的每股數字換算成現在的基準。
+const SPLITS = [1.5, 2, 3, 4, 5, 7, 8, 10, 15, 20];
+function adjustSplits(rows) {
+  for (let i = rows.length - 1; i > 0; i--) {
+    const a = rows[i - 1].shares, b = rows[i].shares;
+    if (!isNum(a) || !isNum(b) || a <= 0) continue;
+    const r = b / a;
+    let f = null;
+    if (r >= 1.4) f = SPLITS.find((x) => Math.abs(r / x - 1) < 0.15);
+    else if (r <= 0.7) { const x = SPLITS.find((x) => Math.abs((1 / r) / x - 1) < 0.15); if (x) f = 1 / x; }
+    if (!f) continue;
+    for (let j = 0; j < i; j++) {
+      const row = rows[j];
+      if (isNum(row.shares)) row.shares *= f;
+      if (isNum(row.eps)) row.eps /= f;
+      if (isNum(row.dps)) row.dps /= f;
+      if (isNum(row.sharesOut)) row.sharesOut *= f;
+    }
+  }
+}
+
 export async function loadUS(input) {
   const sym = input.toUpperCase().replace(/\./g, '-');
   const tickers = await getJSON('/sec/tickers');
@@ -128,13 +150,13 @@ export async function loadUS(input) {
   }
 
   // 3) 單季數值：有 3 個月期間就直接用，否則用累計數相減
-  const qVal = (facts, F, q) => {
+  const qVal = (facts, F, q, noDiff) => {
     const e = F.qEnd[q];
     if (!e) return null;
     const s = q === 1 ? F.start : F.qEnd[q - 1] ? addDays(F.qEnd[q - 1], 1) : null;
     if (s) { const v = findDur(facts, s, e); if (isNum(v)) return v; }
     const ytd = findDur(facts, F.start, e);
-    if (q === 1) return ytd;
+    if (q === 1 || noDiff) return ytd; // 股數是平均值，不能相減
     const prevE = F.qEnd[q - 1];
     if (!isNum(ytd) || !prevE) return null;
     // 前面各季加總
@@ -154,7 +176,7 @@ export async function loadUS(input) {
   };
   const durRow = (get) => {
     const r = {};
-    for (const k in DUR) r[k] = get(D[k]);
+    for (const k in DUR) r[k] = get(D[k], k === 'wShares');
     if (!isNum(r.grossProfit) && isNum(r.revenue) && isNum(r.cogs)) r.grossProfit = r.revenue - r.cogs;
     return r;
   };
@@ -172,12 +194,15 @@ export async function loadUS(input) {
     for (let q = 1; q <= 4; q++) {
       if (!F.qEnd[q]) continue;
       const row = build({ key: `${F.fy}Q${q}`, fy: F.fy, fq: q, end: F.qEnd[q] },
-        durRow((facts) => qVal(facts, F, q)), instRow(F.qEnd[q]));
+        durRow((facts, noDiff) => qVal(facts, F, q, noDiff)), instRow(F.qEnd[q]));
       if (isNum(row.revenue) || isNum(row.netIncome)) quarters.push(row);
     }
   }
   const annual = fiscal.filter((F) => !F.partial).map((F) =>
     build({ fy: F.fy, start: F.start, end: F.end }, durRow((facts) => findDur(facts, F.start, F.end)), instRow(F.end)));
+
+  adjustSplits(annual);
+  adjustSplits(quarters);
 
   // 股價 → 月資料；配息補值
   const monthly = [];
