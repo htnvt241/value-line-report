@@ -73,6 +73,25 @@ const fyLabel = (end) => {
   return m === 1 && d <= 10 ? y - 1 : y; // 52/53 週制在 1 月初結束的，算前一年
 };
 
+// 股數單位錯誤修正：有些公司申報時把「751.8 百萬股」寫成 751.8（例如 MCD 2024 年起）。
+// 用「淨利 ÷ EPS」推算的股數交叉檢查，差到 1000 倍以上就把單位補回去。
+function fixShareScale(rows) {
+  const implied = (r) => (isNum(r.netIncome) && isNum(r.eps) && Math.abs(r.eps) > 0.01 ? Math.abs(r.netIncome / r.eps) : null);
+  // 找一個可信的參考股數（有 implied 的列取中位數）
+  const refs = rows.map(implied).filter(isNum).sort((a, b) => a - b);
+  const ref = refs.length ? refs[Math.floor(refs.length / 2)] : null;
+  for (const r of rows) {
+    const base = implied(r) || ref;
+    for (const k of ['shares', 'sharesOut']) {
+      const v = r[k];
+      if (!isNum(v) || !isNum(base) || v <= 0) continue;
+      const ratio = base / v;
+      if (ratio > 300) r[k] = v * Math.pow(10, Math.round(Math.log10(ratio) / 3) * 3);
+      else if (ratio < 1 / 300) r[k] = v / Math.pow(10, Math.round(Math.log10(1 / ratio) / 3) * 3);
+    }
+  }
+}
+
 // 股票分割調整：SEC 舊年度的 EPS、股利、股數是「當時」的數字（例如 Apple 2020 年 1 拆 4 前）。
 // 偵測股數突然跳成約 1.5 倍以上（或縮成 2/3 以下），把之前的每股數字換算成現在的基準。
 const SPLITS = [1.5, 2, 3, 4, 5, 7, 8, 10, 15, 20];
@@ -201,6 +220,8 @@ export async function loadUS(input) {
   const annual = fiscal.filter((F) => !F.partial).map((F) =>
     build({ fy: F.fy, start: F.start, end: F.end }, durRow((facts) => findDur(facts, F.start, F.end)), instRow(F.end)));
 
+  fixShareScale(annual);
+  fixShareScale(quarters);
   adjustSplits(annual);
   adjustSplits(quarters);
 
@@ -226,7 +247,7 @@ export async function loadUS(input) {
   }
   // 最新流通股數
   const lastShares = deiShares.sort((a, b) => (a.end < b.end ? 1 : -1))[0];
-  if (lastShares && quarters.length) quarters[quarters.length - 1].sharesOut = lastShares.val;
+  if (lastShares && quarters.length) { quarters[quarters.length - 1].sharesOut = lastShares.val; fixShareScale(quarters); }
 
   const startYear = new Date().getFullYear() - CONFIG.YEARS - 1;
   return {

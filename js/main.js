@@ -15,7 +15,7 @@ let current = null;
 // 同一支股票 4 小時內再查（例如按 F5 重新整理）就用瀏覽器裡存的資料，不再向資料來源要
 const CACHE_HOURS = 4;
 async function cachedLoad(mk, id, loader) {
-  const key = `rpt:${mk}:${id}`;
+  const key = `rpt2:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
   try {
     const o = JSON.parse(localStorage.getItem(key));
     if (o && Date.now() - o.t < CACHE_HOURS * 3600000) return o.d;
@@ -24,7 +24,7 @@ async function cachedLoad(mk, id, loader) {
   try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); }
   catch {
     // 瀏覽器空間滿了：清掉舊的報告快取再存一次
-    Object.keys(localStorage).filter((k) => k.startsWith('rpt:')).forEach((k) => localStorage.removeItem(k));
+    Object.keys(localStorage).filter((k) => k.startsWith('rpt')).forEach((k) => localStorage.removeItem(k));
     try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); } catch {}
   }
   return d;

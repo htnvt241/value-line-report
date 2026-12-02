@@ -17,7 +17,7 @@ export function headerHTML(stock, S, sc, est) {
       <div class="box"><b>股價</b><span>${fmt.num(S.price)}</span><small>${esc(S.priceDate || '')} ${unit}</small></div>
       <div class="box"><b>本益比</b><span>${fmt.x(S.peNow, 1)}</span><small>近四季 EPS ${fmt.num(S.epsTTM)}</small></div>
       <div class="box"><b>5 年中位數本益比</b><span>${fmt.x(S.peHist, 1)}</span><small>目前是其 ${fmt.x(S.peVsHist, 2)} 倍</small></div>
-      <div class="box"><b>股價淨值比</b><span>${fmt.x(S.pb, 2)}</span><small>每股淨值 ${fmt.num(S.bvps)}</small></div>
+      <div class="box"><b>股價淨值比</b><span>${fmt.x(S.pb, 2)}</span><small>${S.negEquity ? '股東權益為負，不適用' : '每股淨值 ' + fmt.num(S.bvps)}</small></div>
       <div class="box"><b>殖利率</b><span>${fmt.pct(S.yieldTTM)}</span><small>近一年股利 ${fmt.num(S.dpsTTM)}</small></div>
       <div class="box hl"><b>價值線價位</b><span>${fmt.num(fair)}</span><small>近四季每股現金流 × ${fmt.x(S.cfMult, 0)}</small></div>
       <div class="box score g-${sc.grade}"><b>綜合評分</b><span>${isNum(sc.total) ? sc.total.toFixed(0) : '—'}</span><small>等級 ${sc.grade}（${sc.gradeLabel}）</small></div>

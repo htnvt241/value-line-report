@@ -172,7 +172,7 @@ function starStr(n) { return isNum(n) ? '★'.repeat(n) + '☆'.repeat(5 - n) : 
 
 export function sideHTML(stock, S, sc, est) {
   const notes = {
-    profit: `ROE ${fmt.pct(S.roeTTM)}`,
+    profit: S.negEquity ? `權益為負；營益率 ${fmt.pct(S.opMarginTTM)}` : `ROE ${fmt.pct(S.roeTTM)}`,
     growth: `3年營收 CAGR ${fmt.pct(S.revCagr3)}`,
     safety: S.financial ? `近5年 FCF 正 ${fmt.int(S.fcfPosYears)} 年` : `負債比 ${fmt.pct(S.debtRatio)}`,
     value: `PE÷5年中位 ${fmt.x(S.peVsHist)}`,
