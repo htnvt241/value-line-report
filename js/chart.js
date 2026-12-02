@@ -76,7 +76,11 @@ export function chartPlot(stock, series, S, W = 900, H = 400) {
   // 高低價區間
   const bw = Math.min(26, slotW * 0.32);
   slots.forEach((s, i) => {
-    if (isNum(s.hi) && isNum(s.lo)) g += `<rect x="${xc(i) - bw / 2}" y="${y(s.hi)}" width="${bw}" height="${Math.max(2, y(s.lo) - y(s.hi))}" class="hl-bar"/>`;
+    if (isNum(s.hi) && isNum(s.lo)) {
+      const h = Math.max(2, y(s.lo) - y(s.hi));
+      g += `<rect x="${xc(i) - bw / 2}" y="${y(s.hi)}" width="${bw}" height="${h}" class="hl-bar"/>`;
+      g += `<rect x="${xc(i) - bw / 2 - 6}" y="${y(s.hi) - 6}" width="${bw + 12}" height="${h + 12}" class="hl-hit" data-i="${i}"/>`;
+    }
   });
   // 最新收盤點的位置（先算好，讓文字標籤避開它和高低價柱）
   let dot = null;
@@ -170,7 +174,7 @@ export function chartFrame(stock, series) {
 // ===== 右側資訊欄 =====
 function starStr(n) { return isNum(n) ? '★'.repeat(n) + '☆'.repeat(5 - n) : '—'; }
 
-export function sideHTML(stock, S, sc, est) {
+export function scoreBoxHTML(S, sc, title = '評分', sub = '★ 越多越好') {
   const notes = {
     profit: S.negEquity ? `權益為負；營益率 ${fmt.pct(S.opMarginTTM)}` : `ROE ${fmt.pct(S.roeTTM)}`,
     growth: `3年營收 CAGR ${fmt.pct(S.revCagr3)}`,
@@ -178,10 +182,13 @@ export function sideHTML(stock, S, sc, est) {
     value: `PE÷5年中位 ${fmt.x(S.peVsHist)}`,
     dividend: `近5年配息 ${fmt.int(S.divYears)} 年`,
   };
-  const score = `<div class="side-box"><div class="side-h">評分 <small>★ 越多越好</small></div>
+  return `<div class="side-box"><div class="side-h">${title} <small>${sub}</small></div>
     ${sc.dims.map((d) => `<div class="sr"><span class="sr-n">${d.name}</span><span class="stars">${starStr(d.stars)}</span><span class="sr-note">${esc(notes[d.key] || '')}</span></div>`).join('')}
     <div class="sr total"><span class="sr-n">總分</span><span>${isNum(sc.total) ? sc.total : '—'} / 100</span><span class="sr-note">等級 ${sc.grade}（${sc.gradeLabel}）</span></div></div>`;
+}
 
+export function sideHTML(stock, S, sc, est) {
+  const score = scoreBoxHTML(S, sc);
   const lt = est.longTerm;
   const scen = lt && lt.scenarios ? `<div class="side-box"><div class="side-h">3–5 年後情境估值 <small>${esc(lt.label)}，4 年</small></div>
     <table class="side-t"><tr><th></th><th>EPS</th><th>本益比</th><th>目標價</th><th>年化*</th></tr>

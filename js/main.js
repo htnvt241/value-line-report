@@ -4,7 +4,7 @@ import { buildAnnual, buildQuarterly, summarize } from './metrics.js';
 import { estimateQuarters, estimateAnnual } from './estimate.js';
 import { score } from './scoring.js';
 import { annualHTML, quarterlyHTML, scoreHTML } from './render.js';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML } from './chart.js';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js';
 import { attachSuggest } from './suggest.js';
 
 const $ = (s) => document.querySelector(s);
@@ -87,6 +87,58 @@ function drawChart() {
   let H = twoCol ? side.offsetHeight - legendH - 2 : Math.round(W * 0.45);
   H = Math.max(300, Math.min(H, 1000));
   slot.innerHTML = chartPlot(current.stock, series, current.S, W, H);
+  attachScoreTips(slot, series);
+}
+
+// ===== 滑鼠移到高低價柱：顯示「當時」的評分 =====
+// 只用該期間結束時已有的財報（不含之後的資料）和當時的收盤價，套用同一套評分門檻
+const tipCache = new Map();
+function scoreAt(cutoff) {
+  const key = current.stock.ticker + cutoff;
+  if (tipCache.has(key)) return tipCache.get(key);
+  const { stock, A, Q } = current;
+  const A2 = A.filter((a) => a.end <= cutoff), Q2 = Q.filter((q) => q.end <= cutoff);
+  if (Q2.length < 4) { tipCache.set(key, null); return null; }
+  const m = stock.monthly.filter((x) => x.ym <= cutoff.slice(0, 7)).pop();
+  if (!m) { tipCache.set(key, null); return null; }
+  const S2 = summarize({ ...stock, price: m.close, priceDate: m.date }, A2, Q2);
+  const r = { S: S2, sc: score(S2), price: m.close, lastQ: Q2[Q2.length - 1].key, lastA: A2.length ? A2[A2.length - 1].fy : null };
+  tipCache.set(key, r);
+  return r;
+}
+
+function attachScoreTips(slot, series) {
+  const tip = document.createElement('div');
+  tip.className = 'score-tip';
+  tip.hidden = true;
+  slot.appendChild(tip);
+  const svg = slot.querySelector('svg');
+  svg.addEventListener('mousemove', (e) => {
+    const hitEl = e.target.closest('.hl-hit');
+    if (!hitEl) { tip.hidden = true; return; }
+    const s = series.slots[+hitEl.dataset.i];
+    if (!s) return;
+    let html;
+    if (s.est) {
+      html = scoreBoxHTML(current.S, current.sc, `評分（目前）`, s.label) +
+        `<div class="tip-foot">推估期間沒有完整財報，顯示的是目前評分</div>`;
+    } else {
+      const r = scoreAt(s.end);
+      if (!r) { tip.hidden = true; return; }
+      const period = series.mode === 'quarterly' ? `${s.label} 季底` : `${s.label} 年底`;
+      html = scoreBoxHTML(r.S, r.sc, `評分（${period}）`, '當時資料') +
+        `<div class="tip-foot">股價用 ${r.price.toLocaleString('zh-TW', { maximumFractionDigits: 2 })}（該期最後一個月收盤）；財報截至 ${r.lastQ}</div>`;
+    }
+    if (tip.dataset.key !== s.label) { tip.innerHTML = html; tip.dataset.key = s.label; }
+    tip.hidden = false;
+    const rect = slot.getBoundingClientRect();
+    let x = e.clientX - rect.left + 16, y = e.clientY - rect.top + 12;
+    if (x + 300 > rect.width) x = e.clientX - rect.left - 316; // 靠右時改放左邊
+    const th = tip.offsetHeight;
+    if (y + th > rect.height) y = Math.max(0, rect.height - th);
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  });
+  svg.addEventListener('mouseleave', () => { tip.hidden = true; });
 }
 let rT;
 window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(drawChart, 150); });
