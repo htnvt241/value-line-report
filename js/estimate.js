@@ -65,6 +65,10 @@ export function estimateQuarters(stock, Q, S) {
     all.push(row);
     const l4 = all.slice(-4);
     row.epsTTM = sum(l4.map((q) => q.eps));
+    // 近四季每股現金流：用最後一個實際季度的「現金流 ÷ EPS」比例換算
+    const lastAct = Q[Q.length - 1];
+    const ratio = isNum(lastAct.cfTTMps) && isNum(lastAct.epsTTM) && lastAct.epsTTM > 0 ? lastAct.cfTTMps / lastAct.epsTTM : null;
+    row.cfTTMps = isNum(ratio) && isNum(row.epsTTM) ? row.epsTTM * ratio : null;
     out.push(row);
   }
   return out;
@@ -106,6 +110,7 @@ export function estimateAnnual(stock, A, Q, QE, S) {
   const ni2 = isNum(m2) ? rev2 * m2 : null;
   const y2 = { fy: fy1 + 1, revenue: rev2, netIncome: ni2, eps: isNum(ni2) && shares ? ni2 / shares : null, basis: `營收成長 ${(g2 * 100).toFixed(1)}% × ${isNum(m1) ? fy1 + ' 年推估淨利率' : '近 3 年平均淨利率'}` };
 
+  const cfRatio = median(A.slice(-3).map((a) => (isNum(a.cfPS) && isNum(a.eps) && a.eps > 0 ? a.cfPS / a.eps : null)));
   let bv = lastA.bvps;
   for (const y of [y1, y2]) {
     y.est = true;
@@ -114,6 +119,7 @@ export function estimateAnnual(stock, A, Q, QE, S) {
     y.netMargin = isNum(y.netIncome) ? y.netIncome / y.revenue : null;
     if (isNum(bv) && isNum(y.eps)) { bv = bv + y.eps - (y.dps || 0); y.bvps = bv; }
     y.avgPE = peMid;
+    y.cfPS = isNum(cfRatio) && isNum(y.eps) ? y.eps * cfRatio : null;
     y.payout = payout;
     y.roe = isNum(y.eps) && isNum(y.bvps) ? y.eps / y.bvps : null;
     y.revYoY = years.length ? growth(years[years.length - 1].revenue, y.revenue) : growth(lastA.revenue, y.revenue);
@@ -127,20 +133,27 @@ export function estimateAnnual(stock, A, Q, QE, S) {
   if (isNum(baseEps) && baseEps > 0 && isNum(peMid)) {
     const eps4 = baseEps * Math.pow(1 + gEps, 3);
     const peLo = quantile(pe5, 0), peHi = quantile(pe5, 1); // 近 5 年最低～最高年均本益比
-    const lo = eps4 * peLo, hi = eps4 * peHi, mid = eps4 * peMid;
     const price = stock.price;
+    const lo = eps4 * peLo, hi = eps4 * peHi, mid = eps4 * peMid;
     const ret = isNum(price) && price > 0 ? Math.pow(mid / price, 1 / 4) - 1 + (S.yieldTTM || 0) : null;
+    // 三種情境（4 年）：樂觀＝成長率 +5 個百分點、本益比取近 5 年最高；悲觀＝成長率 −8 個百分點、本益比取最低
+    const scen = (name, gg, pe) => {
+      const e = baseEps * Math.pow(1 + gg, 3);
+      const target = e * pe;
+      return { name, eps: e, pe, target, g: gg,
+        annual: isNum(price) && price > 0 && target > 0 ? Math.pow(target / price, 1 / 4) - 1 + (S.yieldTTM || 0) : null };
+    };
+    const scenarios = [
+      scen('樂觀', gEps + 0.05, peHi),
+      scen('基本', gEps, peMid),
+      scen('悲觀', Math.max(gEps - 0.08, -0.15), peLo),
+    ];
     longTerm = {
+      scenarios,
       label: `${lastA.fy + 4}–${lastA.fy + 6}`,
       eps: eps4, dps: eps4 * payout, revPS: shares ? lastA.revenue * Math.pow(1 + g, 4) / shares : null,
       pe: peMid, priceLo: lo, priceHi: hi, priceMid: mid, annualReturn: ret, gEps,
     };
   }
   return { years, longTerm, g, margin3, payout, peMid };
-}
-
-// 價值線：每季的「近四季 EPS × 近 5 年中位數本益比」
-export function valueLine(Q, QE, peMid) {
-  if (!isNum(peMid)) return [];
-  return [...Q, ...QE].filter((q) => isNum(q.epsTTM)).map((q) => ({ date: q.end || q.key, key: q.key, est: !!q.est, value: q.epsTTM * peMid }));
 }

@@ -3,54 +3,10 @@ import { SCORING } from './config.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// ===== 價格 + 價值線圖（對數刻度） =====
-export function chartSVG(stock, vl, A) {
-  const ms = stock.monthly;
-  if (!ms.length) return '<div class="muted">沒有股價資料</div>';
-  const W = 900, H = 360, L = 50, R = 12, T = 12, B = 26;
-  const t0 = new Date(ms[0].date).getTime();
-  const vlEnd = vl.length ? new Date(vl[vl.length - 1].date).getTime() : 0;
-  const t1 = Math.max(new Date(ms[ms.length - 1].date).getTime(), vlEnd);
-  const vals = [...ms.map((m) => m.high), ...ms.map((m) => m.low), ...vl.map((v) => v.value)].filter((v) => isNum(v) && v > 0);
-  let lo = Math.min(...vals) * 0.9, hi = Math.max(...vals) * 1.1;
-  const x = (d) => L + ((new Date(d).getTime() - t0) / (t1 - t0 || 1)) * (W - L - R);
-  const y = (v) => T + (1 - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * (H - T - B);
-
-  // 刻度
-  const ticks = [];
-  const mag = Math.pow(10, Math.floor(Math.log10(lo)));
-  for (let p = mag; p <= hi; p *= 10) for (const k of [1, 2, 5]) { const v = p * k; if (v >= lo && v <= hi) ticks.push(v); }
-  let g = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${fmt.num(v, v < 10 ? 1 : 0)}</text>`).join('');
-  const y0 = +ms[0].date.slice(0, 4), y1 = new Date(t1).getUTCFullYear();
-  for (let yr = y0 + 1; yr <= y1; yr++) { const xx = x(`${yr}-01-01`); g += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${H - B}" class="grid"/><text x="${xx + 3}" y="${H - 8}" class="axis">${yr}</text>`; }
-
-  // 月 K 高低線
-  const bars = ms.map((m) => isNum(m.high) && isNum(m.low) ? `<line x1="${x(m.date)}" x2="${x(m.date)}" y1="${y(m.high)}" y2="${y(m.low)}" class="bar"/>` : '').join('');
-  const priceLine = ms.map((m, i) => `${i ? 'L' : 'M'}${x(m.date).toFixed(1)},${y(m.close).toFixed(1)}`).join('');
-  // 價值線（階梯）
-  const act = vl.filter((v) => !v.est), est = vl.filter((v) => v.est);
-  const step = (arr, from) => {
-    if (!arr.length) return '';
-    let d = from ? `M${x(from.date)},${y(from.value)}` : `M${x(arr[0].date)},${y(arr[0].value)}`;
-    let prev = from || arr[0];
-    for (const v of (from ? arr : arr.slice(1))) { d += `L${x(v.date)},${y(prev.value)}L${x(v.date)},${y(v.value)}`; prev = v; }
-    return d;
-  };
-  const vlPos = (arr) => arr.filter((v) => v.value > 0);
-  const actP = vlPos(act), estP = vlPos(est);
-  const vlLine = `<path d="${step(actP)}" class="vl"/>` + (estP.length ? `<path d="${step(estP, actP[actP.length - 1])}" class="vl est"/>` : '');
-
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="股價與價值線">
-    ${g}${bars}<path d="${priceLine}" class="price"/>${vlLine}
-  </svg>
-  <div class="legend"><span class="lg price"></span>月收盤價（細線為當月高低）<span class="lg vl"></span>價值線＝近四季 EPS × 5 年中位數本益比<span class="lg vl est"></span>規則推估</div>`;
-}
-
 // ===== 共用：標頭 =====
 export function headerHTML(stock, S, sc, est) {
   const unit = stock.currency === 'TWD' ? '元' : 'USD';
-  const fair = isNum(S.epsTTM) && isNum(S.peHist) ? S.epsTTM * S.peHist : null;
-  const lt = est.longTerm;
+  const fair = S.valueLinePrice;
   return `
   <div class="vl-head">
     <div class="title">
@@ -63,19 +19,13 @@ export function headerHTML(stock, S, sc, est) {
       <div class="box"><b>5 年中位數本益比</b><span>${fmt.x(S.peHist, 1)}</span><small>目前是其 ${fmt.x(S.peVsHist, 2)} 倍</small></div>
       <div class="box"><b>股價淨值比</b><span>${fmt.x(S.pb, 2)}</span><small>每股淨值 ${fmt.num(S.bvps)}</small></div>
       <div class="box"><b>殖利率</b><span>${fmt.pct(S.yieldTTM)}</span><small>近一年股利 ${fmt.num(S.dpsTTM)}</small></div>
-      <div class="box hl"><b>價值線價位</b><span>${fmt.num(fair)}</span><small>近四季 EPS × 5 年中位數本益比</small></div>
+      <div class="box hl"><b>價值線價位</b><span>${fmt.num(fair)}</span><small>近四季每股現金流 × ${fmt.x(S.cfMult, 0)}</small></div>
       <div class="box score g-${sc.grade}"><b>綜合評分</b><span>${isNum(sc.total) ? sc.total.toFixed(0) : '—'}</span><small>等級 ${sc.grade}（${sc.gradeLabel}）</small></div>
     </div>
-    ${lt ? `<div class="proj">規則推估 ${lt.label} 年：股價區間 <b>${fmt.num(lt.priceLo)} – ${fmt.num(lt.priceHi)}</b>（EPS ${fmt.num(lt.eps)} × 近 5 年年均本益比最低～最高），中值 ${fmt.num(lt.priceMid)}，換算含息年報酬約 <b>${fmt.pct(lt.annualReturn)}</b></div>` : ''}
   </div>`;
 }
 
 function starStr(n) { return isNum(n) ? '★'.repeat(n) + '☆'.repeat(5 - n) : '—'; }
-
-export function scoreSideHTML(sc) {
-  return `<div class="ratings"><h3>評分</h3>${sc.dims.map((d) => `<div class="rt"><span>${d.name}</span><span class="stars">${starStr(d.stars)}</span><span class="pts">${isNum(d.score) ? d.score.toFixed(1) : '—'}/${d.max}</span></div>`).join('')}
-  <div class="rt total"><span>總分</span><span></span><span class="pts">${isNum(sc.total) ? sc.total.toFixed(0) : '—'}/100</span></div></div>`;
-}
 
 // ===== 表格工具 =====
 function table(cols, rows, opts = {}) {
@@ -92,7 +42,7 @@ const money = (stock) => (stock.moneyUnit === 'yi'
   : { f: (v) => fmt.mil(v), u: '百萬美元' });
 
 // ===== 年度報告 =====
-export function annualHTML(stock, A, S, sc, est, chart) {
+export function annualHTML(stock, A, S, sc, est, chart, side) {
   const M = money(stock);
   const cols = [...A.slice(-10).map((a) => ({ label: String(a.fy), d: a })), ...est.years.map((y) => ({ label: String(y.fy), d: y, est: true }))];
   const lt = est.longTerm;
@@ -136,7 +86,7 @@ export function annualHTML(stock, A, S, sc, est, chart) {
   return `
   <div class="report">
     ${headerHTML(stock, S, sc, est)}
-    <div class="grid2"><div>${chart}</div>${scoreSideHTML(sc)}</div>
+    <div class="grid2"><div>${chart}</div>${side}</div>
     <h2>年度統計表</h2>
     ${table(cols, rows)}
     ${estNote(est, 'annual')}
@@ -145,7 +95,7 @@ export function annualHTML(stock, A, S, sc, est, chart) {
 }
 
 // ===== 季度報告 =====
-export function quarterlyHTML(stock, Q, QE, A, S, sc, est, chart) {
+export function quarterlyHTML(stock, Q, QE, A, S, sc, est, chart, side) {
   const M = money(stock);
   const cols = [...Q.slice(-12).map((q) => ({ label: q.key, d: q })), ...QE.slice(0, Math.max(2, QE.length)).map((q) => ({ label: q.key, d: q, est: true }))];
   const v = (k, f) => (d) => f(d[k]);
@@ -176,7 +126,7 @@ export function quarterlyHTML(stock, Q, QE, A, S, sc, est, chart) {
   return `
   <div class="report">
     ${headerHTML(stock, S, sc, est)}
-    <div class="grid2"><div>${chart}</div>${scoreSideHTML(sc)}</div>
+    <div class="grid2"><div>${chart}</div>${side}</div>
     <h2>近 ${Math.min(12, Q.length)} 季統計表</h2>
     ${table(cols, rows)}
     <div class="note est-note"><b>E＝規則推估</b>（不是分析師預估）：營收依下列方式外推，淨利率用近四季平均，EPS＝推估淨利 ÷ 最新股數。<ul>${bases}</ul></div>

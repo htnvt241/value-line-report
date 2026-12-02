@@ -65,6 +65,9 @@ export function buildQuarterly(stock) {
     q.revQoQ = i > 0 ? growth(qs[i - 1].revenue, q.revenue) : null;
     const last4 = qs.slice(Math.max(0, i - 3), i + 1);
     q.epsTTM = last4.length === 4 ? sum(last4.map((x) => x.eps)) : null;
+    // 近四季每股現金流（淨利＋折舊攤銷）
+    const cf4 = last4.length === 4 ? sum(last4.map((x) => (isNum(x.netIncome) && isNum(x.dep) ? x.netIncome + x.dep : null))) : null;
+    q.cfTTMps = div(cf4, q.sharesOut || q.shares);
   });
   return qs;
 }
@@ -97,8 +100,13 @@ export function summarize(stock, A, Q) {
   const avgEq = mean([lastQ.equity, (Q[Q.length - 5] || {}).equity]);
   // 金融業（銀行、保險、證券）負債比本來就高、也沒有流動比率，這兩項不列入評分
   const financial = /金融|保險|銀行|證券|bank|insurance|savings institution|security brokers/i.test(stock.industry || '');
+  // 價值線倍數：近 10 年「年均股價 ÷ 每股現金流」的中位數
+  const cfMultRaw = median(A.slice(-10).map((a) => (isNum(a.avgPrice) && isNum(a.cfPS) && a.cfPS > 0 ? a.avgPrice / a.cfPS : null)));
+  const cfMult = isNum(cfMultRaw) ? Math.round(cfMultRaw) : null;
+  const cfTTMps = lastQ.cfTTMps;
   return {
-    financial,
+    financial, cfMult, cfMultRaw, cfTTMps,
+    valueLinePrice: isNum(cfTTMps) && isNum(cfMult) ? cfTTMps * cfMult : null,
     price, priceDate: stock.priceDate, shares,
     revTTM, niTTM, epsTTM,
     revYoYTTM: growth(ttmPrev('revenue'), revTTM),

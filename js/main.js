@@ -1,9 +1,10 @@
 import { loadTW } from './data-tw.js';
 import { loadUS } from './data-us.js';
 import { buildAnnual, buildQuarterly, summarize } from './metrics.js';
-import { estimateQuarters, estimateAnnual, valueLine } from './estimate.js';
+import { estimateQuarters, estimateAnnual } from './estimate.js';
 import { score } from './scoring.js';
-import { chartSVG, annualHTML, quarterlyHTML, scoreHTML } from './render.js';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js';
+import { annualSeries, quarterlySeries, chartSVG, sideHTML } from './chart.js';
 import { attachSuggest } from './suggest.js';
 
 const $ = (s) => document.querySelector(s);
@@ -46,8 +47,10 @@ async function run(input) {
     const QE = estimateQuarters(stock, Q, S);
     const est = estimateAnnual(stock, A, Q, QE, S);
     const sc = score(S);
-    const chart = chartSVG(stock, valueLine(Q, QE, est.peMid || S.peHist), A);
-    current = { stock, A, Q, QE, S, est, sc, chart };
+    const chartA = chartSVG(stock, annualSeries(stock, A, est, S), S);
+    const chartQ = chartSVG(stock, quarterlySeries(stock, Q, QE, S), S);
+    const side = sideHTML(stock, S, sc, est);
+    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side };
     $('#status').textContent = '';
     const u = new URL(location); u.searchParams.set('t', input); history.replaceState(null, '', u);
     document.title = `${stock.name} ${stock.ticker}｜價值線報告`;
@@ -63,10 +66,10 @@ function show(tab) {
   store('tab', tab);
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (!current) return;
-  const { stock, A, Q, QE, S, est, sc, chart } = current;
-  $('#out').innerHTML = tab === 'quarterly' ? quarterlyHTML(stock, Q, QE, A, S, sc, est, chart)
+  const { stock, A, Q, QE, S, est, sc, chartA, chartQ, side } = current;
+  $('#out').innerHTML = tab === 'quarterly' ? quarterlyHTML(stock, Q, QE, A, S, sc, est, chartQ, side)
     : tab === 'score' ? scoreHTML(stock, S, sc)
-    : annualHTML(stock, A, S, sc, est, chart);
+    : annualHTML(stock, A, S, sc, est, chartA, side);
 }
 
 const sg = attachSuggest($('#ticker'), (id) => run(id));
