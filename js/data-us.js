@@ -267,7 +267,7 @@ export async function loadUS(input) {
 
   const startYear = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   return {
-    market: 'US', ticker: sym, name: factsJ.entityName || subs.name || sym,
+    market: 'US', ticker: sym, cik, name: factsJ.entityName || subs.name || sym,
     industry: subs.sicDescription || '', sic: subs.sic ? +subs.sic : null, exchange: (subs.exchanges || [])[0] || '',
     currency: 'USD', moneyUnit: 'mil',
     // 資產負債表不分流動／非流動的公司（例如 Deere、部分公用事業）：流動比率不適用

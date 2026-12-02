@@ -1,14 +1,19 @@
-// Cloudflare Worker：替網站轉送 SEC 與 Yahoo 的資料（這兩個來源不允許瀏覽器直接讀取）
+// Cloudflare Worker：替網站轉送資料（這些來源不允許瀏覽器直接讀取）
 // 只開放固定幾條路徑，並快取結果，避免被濫用、也減少對來源的請求。
 //
 // 路徑：
 //   /sec/tickers                     → SEC 股票代號對照表（快取 1 天）
 //   /sec/facts/CIK0000320193         → SEC XBRL 財報（快取 6 小時）
-//   /sec/submissions/CIK0000320193   → 公司基本資料（快取 1 天）
+//   /sec/submissions/CIK0000320193   → 公司基本資料與申報清單（快取 6 小時）
+//   /sec/doc/320193/000032019324000123/a8-k.htm → 單一申報文件（快取 30 天）
 //   /yahoo/chart/AAPL?range=12y&interval=1mo&events=div → 股價（快取 1 小時）
+//   /mops/list?id=2330&year=115      → 公開資訊觀測站 某公司某年度重大訊息清單（快取 6 小時）
+//   /mops/detail?id=2330&date=1150106&sn=1&kind=sii → 單則重大訊息內容（快取 30 天）
+//   /news?q=...&lang=en|zh           → 新聞搜尋 RSS（Google News；失敗時改用 Bing News）（快取 6 小時）
 
 // SEC 規定要附上聯絡資訊的 User-Agent。可在 Cloudflare 後台設定變數 SEC_UA 覆蓋。
 const DEFAULT_UA = 'value-line-report (personal research site) contact@example.com';
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -16,19 +21,63 @@ const CORS = {
   'Access-Control-Max-Age': '86400',
 };
 
+const MOPS = 'https://mops.twse.com.tw/mops/api/';
+const mopsReq = (api, body) => ({
+  target: MOPS + api, method: 'POST', body: JSON.stringify(body),
+  headers: { 'Content-Type': 'application/json', 'Origin': 'https://mops.twse.com.tw', 'Referer': 'https://mops.twse.com.tw/mops/', 'User-Agent': BROWSER_UA },
+});
+
 function route(url) {
-  const p = url.pathname;
+  const p = url.pathname, q = url.searchParams;
   let m;
   if (p === '/sec/tickers') return { target: 'https://www.sec.gov/files/company_tickers.json', ttl: 86400, sec: true };
   if ((m = p.match(/^\/sec\/facts\/(CIK\d{10})$/))) return { target: `https://data.sec.gov/api/xbrl/companyfacts/${m[1]}.json`, ttl: 21600, sec: true };
-  if ((m = p.match(/^\/sec\/submissions\/(CIK\d{10})$/))) return { target: `https://data.sec.gov/submissions/${m[1]}.json`, ttl: 86400, sec: true };
+  if ((m = p.match(/^\/sec\/submissions\/(CIK\d{10})$/))) return { target: `https://data.sec.gov/submissions/${m[1]}.json`, ttl: 21600, sec: true };
+  if ((m = p.match(/^\/sec\/doc\/(\d{1,10})\/(\d{18})\/([A-Za-z0-9._\-]{1,120})$/))) {
+    return { target: `https://www.sec.gov/Archives/edgar/data/${m[1]}/${m[2]}/${m[3]}`, ttl: 2592000, sec: true, type: 'text/html; charset=utf-8' };
+  }
   if ((m = p.match(/^\/yahoo\/chart\/([A-Za-z0-9.\-^=]{1,15})$/))) {
-    const q = new URLSearchParams();
-    for (const k of ['range', 'interval', 'events']) { const v = url.searchParams.get(k); if (v && /^[a-z0-9|]{1,10}$/i.test(v)) q.set(k, v); }
-    return { target: `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m[1])}?${q}`, ttl: 3600 };
+    const qs = new URLSearchParams();
+    for (const k of ['range', 'interval', 'events']) { const v = q.get(k); if (v && /^[a-z0-9|]{1,10}$/i.test(v)) qs.set(k, v); }
+    return { target: `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m[1])}?${qs}`, ttl: 3600 };
+  }
+  if (p === '/mops/list') {
+    const id = q.get('id') || '', year = q.get('year') || '';
+    if (!/^[0-9A-Z]{4,6}$/.test(id) || !/^\d{3}$/.test(year)) return null;
+    return { ...mopsReq('t05st01', { companyId: id, year, month: 'all', firstDay: '', lastDay: '' }), ttl: 21600, key: `mops-list-${id}-${year}` };
+  }
+  if (p === '/mops/detail') {
+    const id = q.get('id') || '', date = q.get('date') || '', sn = q.get('sn') || '', kind = q.get('kind') || '';
+    if (!/^[0-9A-Z]{4,6}$/.test(id) || !/^\d{7}$/.test(date) || !/^\d{1,3}$/.test(sn) || !/^[a-z]{2,6}$/.test(kind)) return null;
+    return { ...mopsReq('t05st01_detail', { serialNumber: sn, enterDate: date, marketKind: kind, companyId: id }), ttl: 2592000, key: `mops-detail-${id}-${date}-${sn}-${kind}` };
+  }
+  if (p === '/news') {
+    const s = (q.get('q') || '').slice(0, 500), lang = q.get('lang') === 'zh' ? 'zh' : 'en';
+    if (!s) return null;
+    return { news: true, query: s, lang, ttl: 21600, key: `news-${lang}-${s}`, type: 'application/xml; charset=utf-8' };
   }
   return null;
 }
+
+// 新聞：先試 Google News RSS，被擋或失敗就改用 Bing News RSS
+async function fetchNews(r) {
+  const g = r.lang === 'zh' ? 'hl=zh-TW&gl=TW&ceid=TW:zh-Hant' : 'hl=en-US&gl=US&ceid=US:en';
+  const tries = [
+    `https://news.google.com/rss/search?q=${encodeURIComponent(r.query)}&${g}`,
+    `https://www.bing.com/news/search?q=${encodeURIComponent(r.query.replace(/\s*when:\d+[dmy]\b/g, ''))}&format=rss&${r.lang === 'zh' ? 'setlang=zh-TW&cc=TW' : 'setlang=en-US&cc=US'}`,
+  ];
+  for (const u of tries) {
+    try {
+      const res = await fetch(u, { headers: { 'User-Agent': BROWSER_UA, 'Accept': 'application/rss+xml, application/xml, text/xml' } });
+      if (!res.ok) continue;
+      const t = await res.text();
+      if (t.includes('<rss') && t.includes('<channel')) return { ok: true, body: t, source: u.includes('google') ? 'google' : 'bing' };
+    } catch {}
+  }
+  return { ok: false };
+}
+
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 export default {
   async fetch(request, env, ctx) {
@@ -36,14 +85,12 @@ export default {
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS });
 
     const url = new URL(request.url);
-    if (url.pathname === '/' || url.pathname === '/health') {
-      return new Response(JSON.stringify({ ok: true, service: 'value-line-report worker' }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
-    }
+    if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'value-line-report worker', version: 2 });
     const r = route(url);
     if (!r) return new Response('Not found', { status: 404, headers: CORS });
 
     const cache = caches.default;
-    const cacheKey = new Request(r.target, { method: 'GET' });
+    const cacheKey = new Request(r.key ? `https://cache.local/${encodeURIComponent(r.key)}` : r.target, { method: 'GET' });
     let res = await cache.match(cacheKey);
     if (res) {
       res = new Response(res.body, res);
@@ -51,15 +98,25 @@ export default {
       return res;
     }
 
-    const headers = { 'Accept': 'application/json' };
-    headers['User-Agent'] = r.sec ? (env.SEC_UA || DEFAULT_UA) : 'Mozilla/5.0 (compatible; value-line-report)';
-    const upstream = await fetch(r.target, { headers, cf: { cacheTtl: r.ttl, cacheEverything: true } });
-    if (!upstream.ok) {
-      return new Response(JSON.stringify({ error: `upstream ${upstream.status}` }), { status: upstream.status === 404 ? 404 : 502, headers: { ...CORS, 'Content-Type': 'application/json' } });
+    let body, extra = {};
+    if (r.news) {
+      const n = await fetchNews(r);
+      if (!n.ok) return json({ error: 'news upstream failed' }, 502);
+      body = n.body; extra['X-News-Source'] = n.source;
+    } else {
+      const headers = { 'Accept': r.type ? '*/*' : 'application/json', ...(r.headers || {}) };
+      if (!headers['User-Agent']) headers['User-Agent'] = r.sec ? (env.SEC_UA || DEFAULT_UA) : 'Mozilla/5.0 (compatible; value-line-report)';
+      const upstream = await fetch(r.target, { method: r.method || 'GET', headers, body: r.body });
+      if (!upstream.ok) return json({ error: `upstream ${upstream.status}` }, upstream.status === 404 ? 404 : 502);
+      body = await upstream.text();
+      // 觀測站查詢失敗時仍回 200，內容的 code 才是真正結果；失敗就不要快取
+      if (r.key && r.key.startsWith('mops') && !/"code"\s*:\s*200/.test(body.slice(0, 200))) {
+        return json({ error: 'mops query failed', detail: body.slice(0, 200) }, 502);
+      }
     }
-    res = new Response(upstream.body, {
+    res = new Response(body, {
       status: 200,
-      headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${r.ttl}`, 'X-Cache': 'MISS' },
+      headers: { ...CORS, 'Content-Type': r.type || 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${r.ttl}`, 'X-Cache': 'MISS', ...extra },
     });
     ctx.waitUntil(cache.put(cacheKey, res.clone()));
     return res;

@@ -6,6 +6,7 @@ import { score } from './scoring.js';
 import { annualHTML, quarterlyHTML, scoreHTML } from './render.js';
 import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js';
 import { attachSuggest } from './suggest.js';
+import { loadGovernance, governanceHTML } from './governance.js';
 
 const $ = (s) => document.querySelector(s);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
@@ -50,7 +51,11 @@ async function run(input) {
     const seriesA = annualSeries(stock, A, est, S), seriesQ = quarterlySeries(stock, Q, QE, S);
     const chartA = chartFrame(stock, seriesA), chartQ = chartFrame(stock, seriesQ);
     const side = sideHTML(stock, S, sc, est);
-    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side, seriesA, seriesQ };
+    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side, seriesA, seriesQ, gov: null };
+    // 治理警訊另外抓，不拖慢報告；抓到後填進圖上方
+    const me = current;
+    loadGovernance(stock).catch(() => ({ events: [], errors: ['官方公告', '新聞'], notes: [] }))
+      .then((g) => { me.gov = g; if (current === me) fillGov(); });
     $('#status').textContent = '';
     const u = new URL(location); u.searchParams.set('t', input); history.replaceState(null, '', u);
     document.title = `${stock.name} ${stock.ticker}｜價值線報告`;
@@ -70,7 +75,13 @@ function show(tab) {
   $('#out').innerHTML = tab === 'quarterly' ? quarterlyHTML(stock, Q, QE, A, S, sc, est, chartQ, side)
     : tab === 'score' ? scoreHTML(stock, S, sc)
     : annualHTML(stock, A, S, sc, est, chartA, side);
+  fillGov();
   drawChart();
+}
+
+function fillGov() {
+  const slot = document.querySelector('.gov-slot');
+  if (slot && current) slot.innerHTML = governanceHTML(current.gov);
 }
 
 const sg = attachSuggest($('#ticker'), (id) => run(id));

@@ -86,6 +86,7 @@ export function annualHTML(stock, A, S, sc, est, chart, side) {
   return `
   <div class="report">
     ${headerHTML(stock, S, sc, est)}
+    <div class="gov-slot"></div>
     <div class="grid2"><div>${chart}</div>${side}</div>
     <h2>年度統計表</h2>
     ${table(cols, rows)}
@@ -126,6 +127,7 @@ export function quarterlyHTML(stock, Q, QE, A, S, sc, est, chart, side) {
   return `
   <div class="report">
     ${headerHTML(stock, S, sc, est)}
+    <div class="gov-slot"></div>
     <div class="grid2"><div>${chart}</div>${side}</div>
     <h2>近 ${Math.min(12, Q.length)} 季統計表</h2>
     ${table(cols, rows)}

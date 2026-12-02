@@ -164,3 +164,22 @@ code { background: #f1f4f8; padding: 1px 4px; border-radius: 3px; }
 .score-tip .tip-foot { padding: 4px 8px 6px; font-size: 11px; color: var(--muted); border-top: 1px solid #e5e7eb; }
 
 .nodata { font-style: normal; color: var(--muted); font-size: 12px; letter-spacing: 0; }
+
+/* ===== 治理警訊（圖的上方） ===== */
+.gov-slot { margin-top: 12px; }
+.gov { border: 2px solid #f97316; background: #fff7ed; border-radius: 6px; padding: 8px 12px; color: #c2410c; font-size: 13.5px; line-height: 1.65; }
+.gov-h { font-weight: 700; font-size: 15px; color: #ea580c; }
+.gov ul { margin: 4px 0 0; padding-left: 18px; }
+.gov li { margin: 2px 0; }
+.gov li.lv2 { font-weight: 700; }
+.gov li.lv2 b { color: #ea580c; }
+.gov a { color: inherit; text-decoration: underline; text-decoration-color: #fdba74; }
+.gov .gov-tag, .gov .gov-note, .gov .gov-src { font-weight: 400; font-size: 12px; color: #9a3412; }
+.gov details { font-weight: 400; margin: 2px 0 2px 4px; }
+.gov details summary { cursor: pointer; font-size: 12.5px; color: #9a3412; }
+.gov details li { font-weight: 400; }
+.gov-text { white-space: pre-wrap; font: inherit; font-size: 12px; color: var(--ink); background: #fff; border: 1px solid #fed7aa; padding: 6px 8px; margin: 4px 0; max-height: 260px; overflow: auto; }
+.gov-foot { font-size: 11.5px; color: var(--muted); margin-top: 4px; font-weight: 400; }
+.gov.gov-none, .gov.gov-wait { border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12.5px; padding: 5px 12px; }
+.gov.gov-err { font-weight: 700; }
+@media print { .gov details:not([open]) { display: none; } }
