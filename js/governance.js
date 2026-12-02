@@ -109,8 +109,16 @@ function us502(text, item) {
   const sec = itemSection(text, '5.02');
   const roles = new Set();
   let hit = false, hard = false;
-  for (const sen of sec.split(/(?<=[.;])\s+/)) {
+  // 分句：不要在 Mr. / Ms. / Dr. / Inc. 這類縮寫後面斷開
+  const sens = [];
+  for (const part of sec.split(/(?<=[.;])\s+/)) {
+    if (sens.length && /\b(Mr|Ms|Mrs|Dr|Inc|Corp|Co|Ltd|No|Jr|Sr|St|U\.S)\.$/.test(sens[sens.length - 1])) sens[sens.length - 1] += ' ' + part;
+    else sens.push(part);
+  }
+  for (const sen of sens) {
     if (!US_DEP.test(sen) || US_COND.test(sen)) continue;
+    // 「Following X's resignation, the Board appointed …（CFO）as interim CEO」這種句子是在講接任者，不算
+    if (/^(following|in connection with|as a result of|upon|after|in light of|in conjunction with)\b/i.test(sen.trim())) continue;
     const rs = US_ROLE.filter(([re]) => re.test(sen)).map(([, n]) => n);
     if (!rs.length) continue;
     // 純退休（沒有辭職、解任字眼）→ 例行
@@ -386,7 +394,7 @@ function mergeEvents(items) {
 
 // ================= 對外 =================
 export async function loadGovernance(stock) {
-  const key = `gov2:${stock.market}:${stock.ticker}`;
+  const key = `gov3:${stock.market}:${stock.ticker}`;
   try { const o = JSON.parse(localStorage.getItem(key)); if (o && Date.now() - o.t < GOV.CACHE_HOURS * 3600000) return o.d; } catch {}
   const errors = [], notes = [];
   const [off, news] = await Promise.all([
