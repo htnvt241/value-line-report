@@ -39,10 +39,11 @@ export function quarterlySeries(stock, Q, QE, S) {
 }
 
 // ===== 畫圖 =====
-export function chartSVG(stock, series, S) {
-  const { slots, mult, mode } = series;
+// 畫出實際像素大小的圖（W、H 由外框量測而來），文字不會被拉伸變形
+export function chartPlot(stock, series, S, W = 900, H = 400) {
+  const { slots, mult } = series;
   if (!slots.length) return '<div class="muted">資料不足，無法畫圖</div>';
-  const W = 900, H = 400, L = 14, R = 48, T = 14, B = 30;
+  const L = 14, R = 48, T = 14, B = 30;
   const n = slots.length, slotW = (W - L - R) / n;
   const xc = (i) => L + slotW * (i + 0.5);
   for (const s of slots) {
@@ -148,7 +149,12 @@ export function chartSVG(stock, series, S) {
       <text x="${c.x}" y="${c.y + 14}" class="last-sub" text-anchor="${c.anchor}">${md} 收盤</text>`;
   }
 
-  // 圖例
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="股價與價值線">${g}</svg>`;
+}
+
+// 圖例 + 放圖的空位（圖在版面排好後才依實際大小畫上去）
+export function chartFrame(stock, series) {
+  const { mult, mode } = series;
   const unit = stock.currency === 'TWD' ? '元' : '美元';
   const ttm = mode === 'quarterly' ? '（近四季）' : '';
   const legend = `<div class="chart-legend">
@@ -158,7 +164,7 @@ export function chartSVG(stock, series, S) {
     <div><span class="lg bar"></span>${mode === 'quarterly' ? '季度' : '年度'}高低價區間　<span class="lg dot"></span>最新收盤　空心點＝預估</div>
     <small>每股現金流＝(稅後淨利＋折舊攤銷) ÷ 股數${stock.market === 'US' ? '；財務數字依會計年度' : ''}</small>
   </div>`;
-  return `<div class="chart-box">${legend}<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="股價與價值線">${g}</svg></div>`;
+  return `<div class="chart-box">${legend}<div class="chart-slot" data-mode="${mode}"></div></div>`;
 }
 
 // ===== 右側資訊欄 =====

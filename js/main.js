@@ -4,7 +4,7 @@ import { buildAnnual, buildQuarterly, summarize } from './metrics.js';
 import { estimateQuarters, estimateAnnual } from './estimate.js';
 import { score } from './scoring.js';
 import { annualHTML, quarterlyHTML, scoreHTML } from './render.js';
-import { annualSeries, quarterlySeries, chartSVG, sideHTML } from './chart.js';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML } from './chart.js';
 import { attachSuggest } from './suggest.js';
 
 const $ = (s) => document.querySelector(s);
@@ -47,10 +47,10 @@ async function run(input) {
     const QE = estimateQuarters(stock, Q, S);
     const est = estimateAnnual(stock, A, Q, QE, S);
     const sc = score(S);
-    const chartA = chartSVG(stock, annualSeries(stock, A, est, S), S);
-    const chartQ = chartSVG(stock, quarterlySeries(stock, Q, QE, S), S);
+    const seriesA = annualSeries(stock, A, est, S), seriesQ = quarterlySeries(stock, Q, QE, S);
+    const chartA = chartFrame(stock, seriesA), chartQ = chartFrame(stock, seriesQ);
     const side = sideHTML(stock, S, sc, est);
-    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side };
+    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side, seriesA, seriesQ };
     $('#status').textContent = '';
     const u = new URL(location); u.searchParams.set('t', input); history.replaceState(null, '', u);
     document.title = `${stock.name} ${stock.ticker}｜價值線報告`;
@@ -70,9 +70,27 @@ function show(tab) {
   $('#out').innerHTML = tab === 'quarterly' ? quarterlyHTML(stock, Q, QE, A, S, sc, est, chartQ, side)
     : tab === 'score' ? scoreHTML(stock, S, sc)
     : annualHTML(stock, A, S, sc, est, chartA, side);
+  drawChart();
 }
 
 const sg = attachSuggest($('#ticker'), (id) => run(id));
+// 依外框實際大小畫圖：寬度撐滿左欄、高度對齊右側三個框的總高度
+function drawChart() {
+  const slot = document.querySelector('.chart-slot');
+  if (!slot || !current) return;
+  const series = slot.dataset.mode === 'quarterly' ? current.seriesQ : current.seriesA;
+  slot.innerHTML = '';
+  const W = Math.max(300, Math.floor(slot.clientWidth));
+  const box = slot.closest('.chart-box'), side = document.querySelector('.side');
+  const legendH = box.querySelector('.chart-legend').offsetHeight;
+  const twoCol = side && side.getBoundingClientRect().top < box.getBoundingClientRect().bottom; // 左右並排（不是手機版上下排）
+  let H = twoCol ? side.offsetHeight - legendH - 2 : Math.round(W * 0.45);
+  H = Math.max(300, Math.min(H, 1000));
+  slot.innerHTML = chartPlot(current.stock, series, current.S, W, H);
+}
+let rT;
+window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(drawChart, 150); });
+
 $('#form').addEventListener('submit', (e) => {
   e.preventDefault();
   let v = $('#ticker').value.trim();
