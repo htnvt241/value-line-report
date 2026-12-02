@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612021510';
+import { isNum, median, mean, addDays } from './util.js?v=202612021527';
 
 // ===== 參數（要調整改這裡） =====
 export const YRZ = {
@@ -229,12 +229,26 @@ export function historySteps(stock, fromDate) {
 }
 
 // ===== 還原股價：某日買 1 股，到今天的價值（股價＋領到的現金股利；台股股票股利會增加股數） =====
+// 某日（含）之後第一個交易日的收盤價；日股價沒涵蓋的較早日期，用前一個月的月底收盤近似
+function priceOnOrAfter(stock, date) {
+  const daily = stock.daily || [];
+  if (daily.length && date >= daily[0][0]) {
+    const d = daily.find((x) => x[0] >= date);
+    return d ? { date: d[0], price: d[1] } : null;
+  }
+  const m = stock.monthly || [];
+  const ym = date.slice(0, 7);
+  const prev = m.filter((x) => x.ym < ym).pop();
+  if (prev) return { date, price: prev.close, approx: true };
+  const first = m.find((x) => x.ym >= ym);
+  return first ? { date: first.date, price: first.close, approx: true } : null;
+}
 export function totalReturn(stock, buyDate) {
   const daily = stock.daily || [];
   if (!daily.length) return null;
-  const i0 = daily.findIndex((d) => d[0] >= buyDate);
-  if (i0 < 0) return null;
-  const [d0, p0] = daily[i0];
+  const p0 = priceOnOrAfter(stock, buyDate);
+  if (!p0) return null;
+  const d0 = p0.date;
   const [dN, pN] = daily[daily.length - 1];
   let shares = 1, cash = 0;
   for (const e of stock.divEvents || []) {
@@ -244,28 +258,30 @@ export function totalReturn(stock, buyDate) {
   }
   const end = shares * pN + cash;
   const years = (new Date(dN) - new Date(d0)) / (365.25 * 86400000);
-  return { buyDate: d0, start: p0, end, years, cagr: years > 0.2 ? Math.pow(end / p0, 1 / years) - 1 : null, gain: end / p0 - 1 };
+  return { buyDate: d0, start: p0.price, approx: !!p0.approx, end, years, cagr: years > 0.2 ? Math.pow(end / p0.price, 1 / years) - 1 : null, gain: end / p0.price - 1 };
 }
 
-// 逐年：最低、最高、還原（年初買到今天的價值）、ROE、股息、股子／分割
-export function yearlyTable(stock, nYears = 7) {
+// 逐年：最低、最高（月資料的盤中高低）、還原（年初買到今天的價值）、ROE、股息、股子／分割
+export function yearlyTable(stock, nYears = 18) {
   const daily = stock.daily || [];
-  if (!daily.length) return [];
+  const monthly = stock.monthly || [];
+  if (!daily.length || !monthly.length) return [];
   const lastY = +daily[daily.length - 1][0].slice(0, 4);
+  const firstY = +monthly[0].ym.slice(0, 4);
   const roeByFy = {};
-  // 每年的 ROE：用盈再表同一套（常利 ÷ 期初淨值）
   const full = buildYrz(stock, { rows: nYears + 1 });
   if (full) for (const r of full.rows) roeByFy[r.fy] = r.roe;
   const out = [];
-  for (let y = lastY; y > lastY - nYears; y--) {
-    const ps = daily.filter((d) => d[0].startsWith(String(y))).map((d) => d[1]);
-    if (!ps.length) continue;
+  for (let y = lastY; y > lastY - nYears && y >= firstY; y--) {
+    const ms = monthly.filter((m) => m.ym.startsWith(String(y)));
+    if (!ms.length) continue;
+    const highs = ms.map((m) => m.high).filter(isNum), lows = ms.map((m) => m.low).filter(isNum);
     const tr = totalReturn(stock, `${y}-01-01`);
     const ev = (stock.divEvents || []).filter((e) => e.date.startsWith(String(y)));
     const cash = ev.reduce((a, e) => a + (e.cash || 0), 0);
     const stk = ev.reduce((a, e) => a + (e.stockDiv || 0), 0);
     const split = ev.filter((e) => e.split).map((e) => e.split).join(' ');
-    out.push({ y, low: Math.min(...ps), high: Math.max(...ps), restored: tr ? tr.end : null, roe: roeByFy[y], cash, stk, split });
+    out.push({ y, low: lows.length ? Math.min(...lows) : null, high: highs.length ? Math.max(...highs) : null, restored: tr ? tr.end : null, roe: roeByFy[y], cash, stk, split });
   }
   return out;
 }

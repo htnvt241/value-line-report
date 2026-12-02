@@ -1,6 +1,6 @@
 // 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
-import { CONFIG } from './config.js?v=202612021510';
-import { isNum, sum, addDays } from './util.js?v=202612021510';
+import { CONFIG } from './config.js?v=202612021527';
+import { isNum, sum, addDays } from './util.js?v=202612021527';
 
 export async function fm(dataset, id, start, token) {
   const u = new URL(CONFIG.FINMIND_URL);
@@ -170,9 +170,8 @@ export async function loadTW(id, token) {
     else { m.date = p.date; m.close = p.close; m.high = Math.max(m.high, p.max); m.low = Math.min(m.low, p.min); }
   }
   const last = price.filter((p) => p.close > 0).pop();
-  // 日股價（盈再表的股價圖、還原股價用），保留近 11 年
-  const dStart = `${new Date().getFullYear() - 11}-01-01`;
-  const daily = price.filter((p) => p.close > 0 && p.date >= dStart).map((p) => [p.date, p.close]);
+  // 日股價（盈再表的股價圖、還原股價用）：保留抓到的全部（約 16 年）
+  const daily = price.filter((p) => p.close > 0).map((p) => [p.date, p.close]);
 
   const inf = info.find((r) => !/電子工業/.test(r.industry_category)) || info[0] || {};
   return {

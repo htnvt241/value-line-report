@@ -1,5 +1,5 @@
-import { fmt, isNum } from './util.js?v=202612021510';
-import { SCORING } from './config.js?v=202612021510';
+import { fmt, isNum } from './util.js?v=202612021527';
+import { SCORING } from './config.js?v=202612021527';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

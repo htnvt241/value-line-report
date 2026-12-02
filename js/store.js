@@ -35,6 +35,7 @@ export const idb = {
   get: (store, key) => op(store, 'readonly', (s) => s.get(key)),
   put: (store, key, val) => op(store, 'readwrite', (s) => s.put(val, key)),
   del: (store, key) => op(store, 'readwrite', (s) => s.delete(key)),
+  keys: (store) => op(store, 'readonly', (s) => s.getAllKeys()),
 };
 
 // ===== 盈再表查詢清單：新查的放最上面，最多 10 檔 × 5 頁，超過刪最舊的 =====

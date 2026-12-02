@@ -258,3 +258,7 @@ body.view-yrz main { max-width: 1410px; }
 .ypager { display: flex; gap: 4px; margin: 10px 0; }
 .ypager button { min-width: 40px; background: #fff; color: var(--ink); border-color: var(--line); }
 .ypager button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; }
+
+/* 右側「還原股價／Profile」固定高度，內容較多時出現捲軸（不撐高框） */
+.ycard .ytab-body { height: 315px; overflow-y: auto; scrollbar-width: thin; }
+.ycard .ytab-body table.ytbl tr:first-child th { position: sticky; top: 0; background: #fff; z-index: 1; }
