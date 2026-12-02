@@ -8,13 +8,16 @@ export const YRZ = {
   cheapR: 0.15,      // 淑價＝預期報酬 15%
   pricePE: 30,       // 本益比法：貴價＝預期 EPS × 30
   termPE: 14,        // IRR 法：第 8 年賣出價＝第 8 年 EPS × 14（用原站 KO、JPM、2881、2887 校準，原文 12～15 之間）
-  switchTol: 0.20,   // IRR 法與本益比法的淑貴均價差超過 20% → 改用本益比法
+  switchTol: 0.20,   // IRR 法與本益比法的淑貴均價差超過 20% → 改用本益比法；20% 以內取較保守（較低）的一個
   payoutDefault: 0.65, // 沒有配息資料時的預期配息率
   payoutFloor: 0.9,  // 預期配息率不低於過去配息率的 90%
   payoutCap: 1.0,    // 預期配息率上限 100%
   rows: 5,           // 盈再表顯示幾個完整年度
 };
 
+// 常利：普通股股東淨利（美股扣特別股股利；台股用歸屬母公司淨利）；淨值同理扣特別股
+const NI = (q) => (q ? (isNum(q.niCommon) ? q.niCommon : q.netIncome) : null);
+const EQ = (q) => (q ? (isNum(q.equityCommon) ? q.equityCommon : q.equity) : null);
 const ttmOf = (qs, k) => (qs.length === 4 && qs.every((q) => isNum(q[k])) ? qs.reduce((a, q) => a + q[k], 0) : null);
 const sharesOf = (q) => (q ? (isNum(q.sharesOut) ? q.sharesOut : q.shares) : null);
 
@@ -80,7 +83,9 @@ export function valuate({ eps, nav0, roe, payout, price }) {
   if (irr) {
     const a = (per.pricey + per.cheap) / 2, b = (irr.pricey + irr.cheap) / 2;
     const diff = Math.abs(b - a) / a;
-    if (diff <= YRZ.switchTol) v = irr; else why = `IRR 法與本益比法差 ${Math.round(diff * 100)}%`;
+    if (diff > YRZ.switchTol) why = `IRR 法與本益比法差 ${Math.round(diff * 100)}%`;
+    else if (b < a) v = irr;
+    else why = `兩法差 ${Math.round(diff * 100)}%，取較保守的本益比法`;
     v = { ...v, diff };
   } else why = isNum(nav0) && nav0 <= 0 ? '淨值為負，IRR 法不適用' : 'IRR 法資料不足';
   let ret = null;
@@ -94,20 +99,25 @@ export function valuate({ eps, nav0, roe, payout, price }) {
 // quarters：依時間排序的季資料（netIncome、equity、shares、ltAssets、buyback）
 // opts.cutoff：只用這一季（含）以前的資料（畫歷史線用）
 export function buildYrz(stock, opts = {}) {
-  let Q = stock.quarters.filter((q) => isNum(q.netIncome));
+  let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q), eq: EQ(q) }));
   if (opts.cutoff) Q = Q.filter((q) => q.key <= opts.cutoff);
   if (Q.length < 4) return null;
   const lastQ = Q[Q.length - 1];
   const byKey = Object.fromEntries(Q.map((q) => [q.key, q]));
-  const q4 = (fy) => byKey[`${fy}Q4`];
-  // 完整年度：四季淨利都有
+  const lastKey = Q[Q.length - 1].key;
+  // 年報（美股來自 10-K；有些公司某一季抓不到時用年報補）
+  const annByFy = Object.fromEntries((stock.annual || []).map((a) => [a.fy, a]));
+  const annOK = (fy) => annByFy[fy] && `${fy}Q4` <= lastKey;
+  const q4 = (fy) => byKey[`${fy}Q4`] || (annOK(fy) ? { key: `${fy}Q4`, fy, fq: 4, end: annByFy[fy].end, eq: EQ(annByFy[fy]), shares: annByFy[fy].shares, ltAssets: annByFy[fy].ltAssets } : undefined);
+  // 完整年度：四季淨利都有；缺季時用年報
   const yearProfit = (fy) => {
     const qs = [1, 2, 3, 4].map((n) => byKey[`${fy}Q${n}`]);
-    return qs.every((q) => q && isNum(q.netIncome)) ? qs.reduce((a, q) => a + q.netIncome, 0) : null;
+    if (qs.every((q) => q && isNum(q.ni))) return qs.reduce((a, q) => a + q.ni, 0);
+    return annOK(fy) && isNum(NI(annByFy[fy])) ? NI(annByFy[fy]) : null;
   };
   const lastFY = lastQ.fq === 4 ? lastQ.fy : lastQ.fy - 1;
   const last4 = Q.slice(-4);
-  const ttm = ttmOf(last4, 'netIncome');
+  const ttm = ttmOf(last4, 'ni');
   const lastShares = sharesOf(lastQ);
   const divs = stock.divEvents || [];
   // 每股現金股利：某段期間內除息的加總
@@ -119,7 +129,7 @@ export function buildYrz(stock, opts = {}) {
     const profit = isT ? ttm : yearProfit(fy);
     const endQ = isT ? lastQ : q4(fy);
     const shares = sharesOf(endQ);
-    const eqStart = isT ? (q4(lastFY) || {}).equity : (q4(fy - 1) || {}).equity;
+    const eqStart = isT ? (q4(lastFY) || {}).eq : (q4(fy - 1) || {}).eq;
     const roe = isNum(profit) && isNum(eqStart) && eqStart > 0 ? profit / eqStart : null;
     const negEq = isNum(eqStart) && eqStart <= 0;
     // 盈再率：近 4 年（固定資產＋長期投資）增加 ÷ 近 16 季常利
@@ -127,8 +137,8 @@ export function buildYrz(stock, opts = {}) {
     const baseQ = q4((isT ? lastFY : fy) - (isT ? 3 : 4));
     const idx = Q.indexOf(endQ);
     const q16 = idx >= 15 ? Q.slice(idx - 15, idx + 1) : null;
-    if (endQ && baseQ && isNum(endQ.ltAssets) && isNum(baseQ.ltAssets) && q16 && q16.every((q) => isNum(q.netIncome))) {
-      const p16 = q16.reduce((a, q) => a + q.netIncome, 0);
+    if (endQ && baseQ && isNum(endQ.ltAssets) && isNum(baseQ.ltAssets) && q16 && q16.every((q) => isNum(q.ni))) {
+      const p16 = q16.reduce((a, q) => a + q.ni, 0);
       if (p16 > 0) reinvest = (endQ.ltAssets - baseQ.ltAssets) / p16; else reinvestLoss = true;
     }
     // 配息率：A＝今年股利 ÷ 去年常利；B＝(股利＋庫藏股買回) ÷ 去年常利；C＝(A+B)/2
@@ -159,14 +169,14 @@ export function buildYrz(stock, opts = {}) {
   // 預期列
   const last5 = [lastFY - 3, lastFY - 2, lastFY - 1, lastFY].map(yearProfit).concat([ttm]);
   const expProfit = expectedProfit(last5);
-  const eqLastFY = (q4(lastFY) || {}).equity;
+  const eqLastFY = (q4(lastFY) || {}).eq;
   const expRoe = isNum(expProfit) && isNum(eqLastFY) && eqLastFY > 0 ? expProfit / eqLastFY : null;
   const expEps = isNum(expProfit) && isNum(lastShares) && lastShares > 0 ? expProfit / lastShares : null;
   const past = median(rows.slice(-3).map((r) => r.payout));
   const prRow = [...rows].reverse().find((r) => isNum(r.reinvest));
   const { payout: expPayout, defaulted } = expectedPayout(past, prRow ? prRow.reinvest : null);
   const nav0 = isNum(eqLastFY) && isNum(lastShares) && lastShares > 0 ? eqLastFY / lastShares : null;
-  const nav = isNum(lastQ.equity) && isNum(lastShares) && lastShares > 0 ? lastQ.equity / lastShares : null;
+  const nav = isNum(lastQ.eq) && isNum(lastShares) && lastShares > 0 ? lastQ.eq / lastShares : null;
 
   const price = opts.price !== undefined ? opts.price : stock.price;
   const val = valuate({ eps: expEps, nav0, roe: expRoe, payout: expPayout, price });
@@ -187,7 +197,7 @@ export function availableDate(stock, q) {
 }
 export function historySteps(stock, fromDate) {
   const steps = [];
-  const Q = stock.quarters.filter((q) => isNum(q.netIncome));
+  const Q = stock.quarters.filter((q) => isNum(NI(q)));
   for (const q of Q) {
     const on = availableDate(stock, q);
     if (on < addDays(fromDate, -400)) continue;

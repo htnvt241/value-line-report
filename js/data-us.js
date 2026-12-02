@@ -27,6 +27,7 @@ const DUR = {
   dps: ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid'],
   wShares: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfSharesOutstandingBasic'],
   buyback: ['PaymentsForRepurchaseOfCommonStock'],
+  niCommon: ['NetIncomeLossAvailableToCommonStockholdersBasic'],
 };
 const INST = {
   assets: ['Assets'],
@@ -40,6 +41,7 @@ const INST = {
   sharesOut: ['CommonStockSharesOutstanding'],
   // 盈再表用：固定資產＋長期投資
   ppe: ['PropertyPlantAndEquipmentNet', 'PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization'],
+  pref: ['PreferredStockValue', 'PreferredStockValueOutstanding', 'PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount'],
   ltInv: ['LongTermInvestments', 'MarketableSecuritiesNoncurrent', 'AvailableForSaleSecuritiesDebtSecuritiesNoncurrent', 'EquityMethodInvestments'],
 };
 
@@ -243,6 +245,9 @@ export async function loadUS(input) {
     cash: inst.cash, ltDebt: inst.ltDebt,
     shares: isNum(dur.wShares) ? dur.wShares : inst.sharesOut,
     buyback: dur.buyback,
+    // 盈再表用：普通股股東的淨利與權益（扣除特別股，例如 JPM）
+    niCommon: isNum(dur.niCommon) ? dur.niCommon : null,
+    equityCommon: isNum(inst.equity) ? inst.equity - (isNum(inst.pref) ? inst.pref : 0) : null,
     ltAssets: isNum(inst.ppe) || isNum(inst.ltInv) ? (inst.ppe || 0) + (inst.ltInv || 0) : null,
   });
 
