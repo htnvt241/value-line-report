@@ -20,7 +20,9 @@ const DUR = {
   netIncome: ['NetIncomeLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic', 'ProfitLoss'],
   eps: ['EarningsPerShareDiluted', 'EarningsPerShareBasicAndDiluted', 'EarningsPerShareBasic'],
   ocf: ['NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInOperatingActivitiesContinuingOperations'],
-  capex: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsForCapitalImprovements'],
+  capex: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsForCapitalImprovements',
+    'PaymentsToAcquireOtherProductiveAssets', 'PaymentsToAcquireOtherPropertyPlantAndEquipment', 'PaymentsForProceedsFromProductiveAssets'],
+  interest: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestPaidNet'],
   dep: ['DepreciationDepletionAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'DepreciationAndAmortization', 'Depreciation'],
   dps: ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid'],
   wShares: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfSharesOutstandingBasic'],
@@ -131,7 +133,8 @@ export async function loadUS(input) {
 
   const D = {}, I = {};
   // 折舊攤銷：有些公司另有只含部分項目的科目（例如 MCD），同期間取最大的那個
-  for (const k in DUR) D[k] = merged(gaap, DUR[k], false, k === 'dep');
+  // 資本支出：不同年度可能換科目名稱（例如 Verizon、Lilly 用 Other 開頭的科目），同期間取最大的
+  for (const k in DUR) D[k] = merged(gaap, DUR[k], false, k === 'dep' || k === 'capex');
   for (const k in INST) I[k] = merged(gaap, INST[k], true);
   const deiShares = merged(dei, ['EntityCommonStockSharesOutstanding'], true);
 
@@ -198,6 +201,8 @@ export async function loadUS(input) {
     const r = {};
     for (const k in DUR) r[k] = get(D[k], k === 'wShares');
     if (!isNum(r.grossProfit) && isNum(r.revenue) && isNum(r.cogs)) r.grossProfit = r.revenue - r.cogs;
+    // 沒有申報「營業利益」的公司（例如嬌生、Lilly）：用 稅前淨利＋利息費用 估算（即稅前息前利益）
+    if (!isNum(r.opIncome) && isNum(r.pretax)) r.opIncome = r.pretax + (isNum(r.interest) ? Math.abs(r.interest) : 0);
     return r;
   };
   const build = (base, dur, inst) => ({
@@ -223,6 +228,8 @@ export async function loadUS(input) {
 
   fixShareScale(annual);
   fixShareScale(quarters);
+  // EPS 只按股票類別分開申報（例如 Visa 的 A/B/C 股）時，用 淨利 ÷ 股數 推算
+  for (const r of [...annual, ...quarters]) if (!isNum(r.eps) && isNum(r.netIncome) && isNum(r.shares) && r.shares > 0) { r.eps = r.netIncome / r.shares; r.epsDerived = true; }
   adjustSplits(annual);
   adjustSplits(quarters);
 
@@ -255,6 +262,8 @@ export async function loadUS(input) {
     market: 'US', ticker: sym, name: factsJ.entityName || subs.name || sym,
     industry: subs.sicDescription || '', sic: subs.sic ? +subs.sic : null, exchange: (subs.exchanges || [])[0] || '',
     currency: 'USD', moneyUnit: 'mil',
+    // 資產負債表不分流動／非流動的公司（例如 Deere、部分公用事業）：流動比率不適用
+    unclassifiedBS: !I.curA.length && !I.curL.length,
     price, priceDate, monthly: monthly.filter((m) => +m.ym.slice(0, 4) >= startYear),
     quarters: quarters.filter((q) => q.fy >= startYear),
     annual: annual.filter((a) => a.fy >= startYear),

@@ -139,6 +139,7 @@ export function summarize(stock, A, Q) {
   const na = [], text = {};
   // 金融業：沒有「營業利益」科目，負債比、流動比率、自由現金流的概念也不適用
   // （金融業改用專用評分標準，見 config.js 的 financialDimensions）
+  if (stock.unclassifiedBS) { na.push('currentRatio'); text.currentRatio = '報表未分流動'; }
   if (lastQ.negEquity) { na.push('roeTTM', 'roeStable'); text.roeTTM = '權益為負'; text.roeStable = '權益為負'; }
   let epsG = epsCagr3, revG = revCagr3;
   if (A3.length === 4 && !isNum(epsG) && A3.every((a) => isNum(a.eps))) {
