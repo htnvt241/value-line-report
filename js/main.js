@@ -133,7 +133,7 @@ function attachScoreTips(slot, series) {
     tip.hidden = false;
     const rect = slot.getBoundingClientRect();
     let x = e.clientX - rect.left + 16, y = e.clientY - rect.top + 12;
-    if (x + 300 > rect.width) x = e.clientX - rect.left - 316; // 靠右時改放左邊
+    if (x + 330 > rect.width) x = e.clientX - rect.left - 346; // 靠右時改放左邊
     const th = tip.offsetHeight;
     if (y + th > rect.height) y = Math.max(0, rect.height - th);
     tip.style.left = x + 'px'; tip.style.top = y + 'px';

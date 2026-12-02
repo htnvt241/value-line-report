@@ -160,5 +160,5 @@ code { background: #f1f4f8; padding: 1px 4px; border-radius: 3px; }
 .chart .hl-hit { fill: transparent; cursor: pointer; }
 .chart path, .chart circle, .chart text { pointer-events: none; } /* 讓滑鼠穿過線條，碰得到柱子 */
 .chart-slot { position: relative; }
-.score-tip { position: absolute; z-index: 30; width: 300px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.22); pointer-events: none; }
+.score-tip { position: absolute; z-index: 30; width: 330px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.22); pointer-events: none; }
 .score-tip .tip-foot { padding: 4px 8px 6px; font-size: 11px; color: var(--muted); border-top: 1px solid #e5e7eb; }
