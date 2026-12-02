@@ -15,9 +15,11 @@ export const YRZ = {
   rows: 5,           // 盈再表顯示幾個完整年度
 };
 
-// 常利：普通股股東淨利（美股扣特別股股利；台股用歸屬母公司淨利）；淨值同理扣特別股
+// 常利：普通股股東淨利（美股扣特別股股利；台股用歸屬母公司淨利）
+// ROE 的分母用股東權益合計（含特別股，與原站一致）；每股淨值（NAV）只算普通股
 const NI = (q) => (q ? (isNum(q.niCommon) ? q.niCommon : q.netIncome) : null);
-const EQ = (q) => (q ? (isNum(q.equityCommon) ? q.equityCommon : q.equity) : null);
+const EQ = (q) => (q ? q.equity : null);
+const EQC = (q) => (q ? (isNum(q.equityCommon) ? q.equityCommon : q.equity) : null);
 const ttmOf = (qs, k) => (qs.length === 4 && qs.every((q) => isNum(q[k])) ? qs.reduce((a, q) => a + q[k], 0) : null);
 const sharesOf = (q) => (q ? (isNum(q.sharesOut) ? q.sharesOut : q.shares) : null);
 
@@ -99,7 +101,7 @@ export function valuate({ eps, nav0, roe, payout, price }) {
 // quarters：依時間排序的季資料（netIncome、equity、shares、ltAssets、buyback）
 // opts.cutoff：只用這一季（含）以前的資料（畫歷史線用）
 export function buildYrz(stock, opts = {}) {
-  let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q), eq: EQ(q) }));
+  let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q), eq: EQ(q), eqc: EQC(q) }));
   if (opts.cutoff) Q = Q.filter((q) => q.key <= opts.cutoff);
   if (Q.length < 4) return null;
   const lastQ = Q[Q.length - 1];
@@ -108,7 +110,7 @@ export function buildYrz(stock, opts = {}) {
   // 年報（美股來自 10-K；有些公司某一季抓不到時用年報補）
   const annByFy = Object.fromEntries((stock.annual || []).map((a) => [a.fy, a]));
   const annOK = (fy) => annByFy[fy] && `${fy}Q4` <= lastKey;
-  const q4 = (fy) => byKey[`${fy}Q4`] || (annOK(fy) ? { key: `${fy}Q4`, fy, fq: 4, end: annByFy[fy].end, eq: EQ(annByFy[fy]), shares: annByFy[fy].shares, ltAssets: annByFy[fy].ltAssets } : undefined);
+  const q4 = (fy) => byKey[`${fy}Q4`] || (annOK(fy) ? { key: `${fy}Q4`, fy, fq: 4, end: annByFy[fy].end, eq: EQ(annByFy[fy]), eqc: EQC(annByFy[fy]), shares: annByFy[fy].shares, ltAssets: annByFy[fy].ltAssets } : undefined);
   // 完整年度：四季淨利都有；缺季時用年報
   const yearProfit = (fy) => {
     const qs = [1, 2, 3, 4].map((n) => byKey[`${fy}Q${n}`]);
@@ -175,8 +177,9 @@ export function buildYrz(stock, opts = {}) {
   const past = median(rows.slice(-3).map((r) => r.payout));
   const prRow = [...rows].reverse().find((r) => isNum(r.reinvest));
   const { payout: expPayout, defaulted } = expectedPayout(past, prRow ? prRow.reinvest : null);
-  const nav0 = isNum(eqLastFY) && isNum(lastShares) && lastShares > 0 ? eqLastFY / lastShares : null;
-  const nav = isNum(lastQ.eq) && isNum(lastShares) && lastShares > 0 ? lastQ.eq / lastShares : null;
+  const eqcLastFY = (q4(lastFY) || {}).eqc;
+  const nav0 = isNum(eqcLastFY) && isNum(lastShares) && lastShares > 0 ? eqcLastFY / lastShares : null;
+  const nav = isNum(lastQ.eqc) && isNum(lastShares) && lastShares > 0 ? lastQ.eqc / lastShares : null;
 
   const price = opts.price !== undefined ? opts.price : stock.price;
   const val = valuate({ eps: expEps, nav0, roe: expRoe, payout: expPayout, price });

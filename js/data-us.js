@@ -60,7 +60,10 @@ function merged(gaap, concepts, instant, pickMax) {
       if (instant ? f.start : !f.start) continue;
       const k = (f.start || '') + '|' + f.end;
       const prev = seen.get(k);
-      if (!prev || f.filed > prev.filed) seen.set(k, f);
+      // 同期間優先用 10-K／10-Q 的數字：8-K 等其他表格重複揭露的同一數字（例如 KO 2022 年報數字也出現在 8-K）不可蓋掉正式財報，
+      // 否則會因為「不是 10-K」而整個會計年度被略過
+      const rank = (x) => (/^10-[KQ]/.test(x.form || '') ? 1 : 0);
+      if (!prev || rank(f) > rank(prev) || (rank(f) === rank(prev) && f.filed > prev.filed)) seen.set(k, f);
     }
     for (const [k, f] of seen) if (!out.has(k) || (pickMax && Math.abs(f.val) > Math.abs(out.get(k).val))) out.set(k, f);
   }
