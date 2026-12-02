@@ -193,16 +193,24 @@ function zhNews(t) {
 
 // 新聞搜尋字串（Google 先粗篩，標題再用上面的規則細篩）
 function newsQueries(market, name) {
+  // Worker 連 Google News 常被擋、改用 Bing；Bing 每次只回約 10 則，所以拆成多個短查詢
   const w = `when:${GOV.NEWS_DAYS}d`;
+  const q = (terms) => `"${name}" (${terms.join(' OR ')}) ${w}`;
   if (market === 'TW') return [
-    `"${name}" (請辭 OR 閃辭 OR 辭任 OR 下台 OR 撤換 OR 解職 OR 解任 OR 去職 OR 出走 OR 會計師) ${w}`,
-    `"${name}" (搜索 OR 約談 OR 羈押 OR 起訴 OR 掏空 OR 背信 OR 內線交易 OR 裁罰 OR 檢調 OR 調查) ${w}`,
-    `"${name}" (財報 OR 重編 OR 作帳 OR 假帳 OR 保留意見 OR 全額交割 OR 跳票 OR 重整 OR 違約 OR 經營權) ${w}`,
+    q(['請辭', '閃辭', '辭任', '下台', '撤換', '解職', '去職']),
+    q(['會計師', '保留意見', '重編', '作帳', '假帳']),
+    q(['搜索', '約談', '羈押', '起訴', '檢調']),
+    q(['掏空', '背信', '內線交易', '裁罰', '調查']),
+    q(['財報延遲', '延後公布', '全額交割', '下市']),
+    q(['跳票', '重整', '違約', '經營權', '市場派']),
   ];
   return [
-    `"${name}" (CEO OR CFO OR chairman OR founder OR auditor) (resigns OR resigned OR ousted OR fired OR "steps down" OR "step down" OR exits OR quits OR departure) ${w}`,
-    `"${name}" (SEC OR DOJ OR fraud OR subpoena OR indicted OR probe OR investigation OR "short seller" OR "Wells notice") ${w}`,
-    `"${name}" (restatement OR restate OR "delayed filing" OR "late filing" OR "going concern" OR "material weakness" OR delisting OR bankruptcy OR "Chapter 11" OR default OR "proxy fight") ${w}`,
+    q(['CEO resigns', 'CEO ousted', 'CEO steps down', 'CEO fired']),
+    q(['CFO resigns', 'chairman resigns', 'founder resigns', 'executive departure']),
+    q(['auditor resigns', 'auditor quits', 'restatement', 'accounting irregularities']),
+    q(['SEC investigation', 'DOJ probe', 'subpoena', 'indicted', 'fraud']),
+    q(['delayed filing', 'late filing', 'Nasdaq notice', 'delisting', 'going concern']),
+    q(['short seller', 'material weakness', 'bankruptcy', 'default', 'proxy fight']),
   ];
 }
 
@@ -323,10 +331,11 @@ async function officialUS(stock) {
 function parseRSS(xml) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   return [...doc.querySelectorAll('item')].map((n) => {
-    const g = (t) => (n.querySelector(t) || {}).textContent || '';
-    let title = g('title').trim(); const source = g('source').trim();
-    if (source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3));
-    else { const k = title.lastIndexOf(' - '); if (k > 20) title = title.slice(0, k); }
+    const g = (t) => (n.getElementsByTagName(t)[0] || {}).textContent || '';
+    let title = g('title').trim();
+    const srcEl = n.getElementsByTagName('source')[0] || n.getElementsByTagNameNS('*', 'Source')[0];  // Google：<source>；Bing：<News:Source>
+    const source = srcEl ? srcEl.textContent.trim() : '';
+    if (source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3));  // Google 會在標題後加「 - 來源」
     const d = new Date(g('pubDate'));
     return { title, url: g('link').trim(), source, date: isNaN(d) ? null : iso(d) };
   });
