@@ -1,14 +1,14 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021443';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021443';
-import { buildYrz, historySteps } from './yrz.js?v=202612021443';
-import { yrzPageHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021443';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021443';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021443';
-import { score } from './scoring.js?v=202612021443';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021443';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021443';
-import { attachSuggest } from './suggest.js?v=202612021443';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612021443';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021500';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021500';
+import { buildYrz, historySteps } from './yrz.js?v=202612021500';
+import { yrzPageHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021500';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021500';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021500';
+import { score } from './scoring.js?v=202612021500';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021500';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021500';
+import { attachSuggest } from './suggest.js?v=202612021500';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612021500';
 
 const $ = (s) => document.querySelector(s);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
@@ -97,6 +97,7 @@ function setView(v) {
   store('view', v);
   document.querySelectorAll('.views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   document.querySelector('.subnav').hidden = v !== 'vl';
+  document.body.classList.toggle('view-yrz', v === 'yrz');
   const u = new URL(location);
   if (v === 'yrz') u.searchParams.set('view', 'yrz'); else u.searchParams.delete('view');
   history.replaceState(null, '', u);
@@ -154,7 +155,8 @@ function drawYrz() {
   if (!slot || !current) return;
   slot.innerHTML = '';
   const W = Math.max(300, Math.floor(slot.clientWidth));
-  const H = Math.max(280, Math.min(560, Math.round(W * 0.55)));
+  // 高度維持原本大小（加寬前 寬 492 × 0.55 ≈ 270），不隨寬度變高
+  const H = Math.max(260, Math.min(420, Math.round(W * 0.44)));
   const ch = yrzChart(current.stock, current.yrzSteps || [], W, H);
   slot.innerHTML = ch.svg;
   attachYrzHover(slot, ch);

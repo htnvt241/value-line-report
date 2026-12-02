@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612021443';
+import { isNum, median, mean, addDays } from './util.js?v=202612021500';
 
 // ===== 參數（要調整改這裡） =====
 export const YRZ = {

@@ -240,3 +240,6 @@ table.ytbl.calc input { font: inherit; font-size: 12px; width: 120px; }
 .fresh { margin-top: 10px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
 @media (max-width: 1180px) { .yrz-grid { grid-template-columns: minmax(0, 1fr) 330px; } .yrz-side { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .yrz-grid { grid-template-columns: 1fr; } }
+
+/* 盈再表頁面加寬：股價圖寬度約為原本的 1.26 倍（右側兩欄寬度不變） */
+body.view-yrz main { max-width: 1410px; }
