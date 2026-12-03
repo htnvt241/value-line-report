@@ -171,7 +171,7 @@ export function buildYrz(stock, opts = {}) {
       if (p16 > 0) reinvest = (endQ.ltAssets - baseQ.ltAssets) / p16; else reinvestLoss = true;
     }
     // 配息率：A＝今年股利 ÷ 去年常利；B＝(股利＋庫藏股買回) ÷ 去年常利；C＝(A+B)/2
-    let payout = null;
+    let payout = null, payoutA = null, payoutB = null;
     const prevProfit = isT ? yearProfit(lastFY) : yearProfit(fy - 1);
     const prevShares = sharesOf(isT ? q4(lastFY) : q4(fy - 1)) || shares;
     if (haveDivData && isNum(prevProfit) && prevProfit > 0 && isNum(prevShares)) {
@@ -185,9 +185,9 @@ export function buildYrz(stock, opts = {}) {
       const bbQs = isT ? last4 : [1, 2, 3, 4].map((n) => byKey[`${fy}Q${n}`]);
       const bb = bbQs.every((q) => q) ? bbQs.reduce((a, q) => a + (isNum(q.buyback) ? q.buyback : 0), 0) : 0;
       const B = (dps * prevShares + bb) / prevProfit;
-      payout = (A + B) / 2;
+      payout = (A + B) / 2; payoutA = A; payoutB = B;
     }
-    return { label: isT ? `${fy}t` : String(fy), fy, isT, profit, roe, negEq, reinvest, reinvestLoss, payout, shares, endQ };
+    return { label: isT ? `${fy}t` : String(fy), fy, isT, profit, roe, negEq, reinvest, reinvestLoss, payout, payoutA, payoutB, shares, endQ };
   };
 
   const rows = [];
