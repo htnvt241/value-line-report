@@ -121,7 +121,8 @@ const fund = fs.existsSync(FUND) ? JSON.parse(fs.readFileSync(FUND, 'utf8')) : {
 const today = new Date().toISOString().slice(0, 10);
 const age = (d) => (d ? (Date.parse(today) - Date.parse(d)) / 86400000 : Infinity);
 // 先補前 TOP 名，再補到 UNIVERSE；同一層內最舊的先算
-const todo = uni.filter((x) => !fund[x.id] || age(fund[x.id].updated) >= STALE_DAYS)
+const hasThermo = (id) => fs.existsSync(path.join(ROOT, 'data/thermo', `${id}.json`));
+const todo = uni.filter((x) => !fund[x.id] || age(fund[x.id].updated) >= STALE_DAYS || (!fund[x.id].error && !hasThermo(x.id)))
   .map((x) => ({ x, tier: x.rank <= TOP ? 0 : 1, age: age(fund[x.id] && fund[x.id].updated) }))
   .sort((a, b) => a.tier - b.tier || (b.age === a.age ? 0 : b.age > a.age ? 1 : -1))
   .map((o) => o.x);
