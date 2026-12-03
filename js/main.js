@@ -1,18 +1,19 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612031146';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612031146';
-import { buildYrz, historySteps } from './yrz.js?v=202612031146';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612031146';
-import { loadProfile, profileHTML } from './profile.js?v=202612031146';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612031146';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612031146';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612031146';
-import { score } from './scoring.js?v=202612031146';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612031146';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612031146';
-import { renderAlerts } from './alerts-view.js?v=202612031146';
-import { attachTwUnusual } from './twxbrl.js?v=202612031146';
-import { attachSuggest } from './suggest.js?v=202612031146';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612031146';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612031147';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612031147';
+import { buildYrz, historySteps } from './yrz.js?v=202612031147';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612031147';
+import { loadProfile, profileHTML } from './profile.js?v=202612031147';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612031147';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612031147';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612031147';
+import { score } from './scoring.js?v=202612031147';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612031147';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612031147';
+import { renderThermo } from './thermo-view.js?v=202612031147';
+import { renderAlerts } from './alerts-view.js?v=202612031147';
+import { attachTwUnusual } from './twxbrl.js?v=202612031147';
+import { attachSuggest } from './suggest.js?v=202612031147';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612031147';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -130,6 +131,7 @@ function setView(v) {
   document.querySelectorAll('.views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   document.querySelector('.subnav').hidden = v !== 'vl';
   document.body.classList.toggle('view-yrz', v === 'yrz');
+  if (v !== 'yrz') document.body.classList.remove('thermo-wide');
   const u = new URL(location);
   if (v === 'yrz') u.searchParams.set('view', 'yrz'); else u.searchParams.delete('view');
   history.replaceState(null, '', u);
@@ -207,12 +209,12 @@ async function arrangeList(list) {
 const selHTML = (id, opts, cur) => `<select id="${id}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
 
 // 盈再表頁的兩個分頁：查詢紀錄（list）／台股到價清單（alerts），記在網址 ?p=alerts
-let yPanel = new URL(location).searchParams.get('p') === 'alerts' ? 'alerts' : 'list';
-const panelBar = () => `<nav class="ypanel no-print"><button type="button" data-ypanel="list" class="${yPanel === 'list' ? 'on' : ''}">查詢紀錄</button><button type="button" data-ypanel="alerts" class="${yPanel === 'alerts' ? 'on' : ''}">台股到價清單</button></nav>`;
+let yPanel = ['alerts', 'thermo'].includes(new URL(location).searchParams.get('p')) ? new URL(location).searchParams.get('p') : 'list';
+const panelBar = () => `<nav class="ypanel no-print"><button type="button" data-ypanel="list" class="${yPanel === 'list' ? 'on' : ''}">查詢紀錄</button><button type="button" data-ypanel="alerts" class="${yPanel === 'alerts' ? 'on' : ''}">台股到價清單</button><button type="button" data-ypanel="thermo" class="${yPanel === 'thermo' ? 'on' : ''}">大盤溫度計</button></nav>`;
 function bindPanelBar() {
   $('#out').querySelectorAll('[data-ypanel]').forEach((b) => b.addEventListener('click', () => {
     yPanel = b.dataset.ypanel;
-    const u = new URL(location); if (yPanel === 'alerts') u.searchParams.set('p', 'alerts'); else u.searchParams.delete('p'); history.replaceState(null, '', u);
+    const u = new URL(location); if (yPanel !== 'list') u.searchParams.set('p', yPanel); else u.searchParams.delete('p'); history.replaceState(null, '', u);
     renderList(1);
   }));
 }
@@ -220,6 +222,14 @@ function bindPanelBar() {
 async function renderList(page) {
   if (page) yPage = page;
   const gen = ++queueGen;
+  document.body.classList.toggle('thermo-wide', yPanel === 'thermo');
+  if (yPanel === 'thermo') {
+    document.title = '大盤溫度計｜盈再表';
+    $('#out').innerHTML = panelBar() + '<div class="thermo-slot"></div>';
+    bindPanelBar();
+    renderThermo($('#out .thermo-slot'), (id) => { yPanel = 'list'; const u = new URL(location); u.searchParams.delete('p'); history.replaceState(null, '', u); $('#ticker').value = id; run(id); });
+    return;
+  }
   if (yPanel === 'alerts') {
     document.title = '台股到價清單｜盈再表';
     $('#out').innerHTML = panelBar() + '<div class="alerts-slot"></div>';

@@ -1,0 +1,97 @@
+// 大盤盈再表溫度計（盈再表頁「大盤溫度計」分頁）：讀 data/thermo-index.json，用 ECharts 畫加權指數＋溫度
+const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let chart = null;
+
+function loadECharts() {
+  if (window.echarts) return Promise.resolve(window.echarts);
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = ECHARTS; s.onload = () => res(window.echarts); s.onerror = () => rej(new Error('ECharts 載入失敗'));
+    document.head.appendChild(s);
+  });
+}
+
+export async function renderThermo(el, onPick) {
+  el.innerHTML = '<p class="muted pad">讀取大盤溫度計中…</p>';
+  let d;
+  try {
+    const [r] = await Promise.all([fetch(`data/thermo-index.json?t=${Date.now()}`), loadECharts()]);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    d = await r.json();
+  } catch (e) {
+    el.innerHTML = `<p class="pad bad">溫度計資料還沒產生或讀取失敗（${esc(e.message)}）。歷史資料由 GitHub 分批建檔中。</p>`;
+    return;
+  }
+  const W = d.weeks.filter((w) => w.ix != null);
+  const last = W[W.length - 1];
+  const approx = d.approxBefore ? `${d.approxBefore} 年以前的常利用近似法（觀測站 XBRL 財報從 2013 年起才有，且每檔建檔範圍不同），僅供參考。` : '';
+  const building = d.built < d.pool ? `<p class="muted">歷史資料建檔中：已建 ${d.built}／${d.pool} 檔（候選池＝目前市值前 ${d.pool} 名），建完前溫度只代表已建的股票。</p>` : '';
+  el.innerHTML = `
+    <section class="report thermo">
+      <h2>大盤盈再表溫度計 <small class="muted">台股 每週｜當時市值前 ${d.top} 名</small></h2>
+      ${building}
+      <div class="thermo-now">${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　大盤預期年報酬 ${last.er}%` : ''}</div>
+      <div class="thermo-chart"></div>
+      <div class="thermo-pick muted">點圖上任一週，下面會列出那一週低於淑價、高於貴價的股票。</div>
+      <details class="muted"><summary>溫度怎麼算</summary>
+        <p>每檔股票先算股價在自己淑價～貴價之間的位置（淑價＝0、貴價＝1，用對數尺度），再看這個位置在它自己過去 8 年（至少 2 年）裡排第幾（百分位，只用當時以前的資料）。溫度＝當週市值前 ${d.top} 名股票百分位的中位數：0 最冷（大多數股票都在自己歷史上最便宜的位置）、100 最熱。這樣長年都在淑價之上（或貴價之下）的股票，也能依「比它自己平常貴或便宜」來判斷。</p>
+        <p>低於淑價／高於貴價：當週股價 ≤ 淑價、≥ 貴價的家數比例。大盤預期年報酬：各檔預期報酬依市值加權平均（IRR 法的股票用淑價、貴價推估）。${approx}</p>
+        <p>候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
+      </details>
+    </section>`;
+  const box = el.querySelector('.thermo-chart');
+  if (chart) chart.dispose();
+  chart = window.echarts.init(box);
+  const dates = W.map((w) => w.d);
+  const startIdx = Math.max(0, W.findIndex((w) => w.d >= `${+last.d.slice(0, 4) - 3}${last.d.slice(4)}`));
+  const apY = d.approxBefore ? `${d.approxBefore}-01-01` : null;
+  chart.setOption({
+    animation: false,
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'cross' },
+      formatter: (ps) => {
+        const w = W[ps[0].dataIndex];
+        return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>加權指數：<b>${Math.round(w.ix).toLocaleString()}</b><br>溫度：<b>${w.t ?? '—'}</b><br>`
+          + `低於淑價：${w.b}%（${w.bl.length} 檔）<br>高於貴價：${w.a}%（${w.al.length} 檔）<br>大盤預期年報酬：${w.er}%<br>納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
+      },
+    },
+    legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %'] },
+    grid: [{ left: 60, right: 50, top: 30, height: '42%' }, { left: 60, right: 50, top: '56%', height: '28%' }],
+    xAxis: [
+      { type: 'category', data: dates, boundaryGap: false, axisLabel: { show: false } },
+      { type: 'category', data: dates, boundaryGap: false, gridIndex: 1 },
+    ],
+    yAxis: [
+      { type: 'log', scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } } },
+      { type: 'value', min: 0, max: 100, gridIndex: 1, name: '溫度／%', interval: 20, splitLine: { lineStyle: { color: '#eee' } } },
+    ],
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], startValue: startIdx },
+      { type: 'slider', xAxisIndex: [0, 1], startValue: startIdx, bottom: 8, height: 36, brushSelect: false },
+    ],
+    series: [
+      { name: '加權指數', type: 'line', data: W.map((w) => w.ix), showSymbol: false, lineStyle: { width: 1.5, color: '#334155' } },
+      {
+        name: '溫度', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.t), showSymbol: false, lineStyle: { width: 2, color: '#ea580c' },
+        markArea: { silent: true, data: [[{ yAxis: 0, itemStyle: { color: 'rgba(37,99,235,0.08)' } }, { yAxis: 20 }], [{ yAxis: 80, itemStyle: { color: 'rgba(220,38,38,0.08)' } }, { yAxis: 100 }]] },
+      },
+      { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b), showSymbol: false, lineStyle: { width: 1, color: '#16a34a' } },
+      { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, lineStyle: { width: 1, color: '#dc2626' } },
+    ],
+  });
+  const pick = el.querySelector('.thermo-pick');
+  const list = (ids) => (ids.length ? ids.map((id) => `<a href="#" data-pick="${esc(id)}">${esc(id)} ${esc(d.names[id] || '')}</a>`).join('、') : '無');
+  chart.getZr().on('click', (p) => {
+    const pt = [p.offsetX, p.offsetY];
+    const g = chart.containPixel({ gridIndex: [0, 1] }, pt);
+    if (!g) return;
+    const idx = chart.convertFromPixel({ xAxisIndex: 0 }, pt)[0];
+    const w = W[Math.max(0, Math.min(W.length - 1, Math.round(idx)))];
+    if (!w) return;
+    pick.innerHTML = `<b>${w.d}</b>　溫度 ${w.t ?? '—'}<br><span class="ok">低於淑價（${w.bl.length}）：</span>${list(w.bl)}<br><span class="bad">高於貴價（${w.al.length}）：</span>${list(w.al)}`;
+    pick.querySelectorAll('[data-pick]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); onPick(a.dataset.pick); }));
+  });
+  window.addEventListener('resize', () => chart && chart.resize());
+}
