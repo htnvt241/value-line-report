@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612031147';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612031147';
+import { CONFIG } from './config.js?v=202612031154';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612031154';
 
 // 錯誤訊息寫清楚是哪一個資料來源出問題（Worker 本身、SEC、Yahoo）
 const srcName = (path) => (path.startsWith('/sec/') ? 'SEC EDGAR（美股財報）' : path.startsWith('/yahoo/') ? 'Yahoo Finance（美股股價）' : '資料來源');
