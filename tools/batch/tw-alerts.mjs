@@ -29,25 +29,40 @@ const RULE = { minRet: YRZ.cheapR, maxReinvest: 0.8, minPayout: 0.4, minProfit: 
 const num = (s) => { const v = +String(s ?? '').replace(/,/g, ''); return isFinite(v) ? v : null; };
 const rocDate = (s) => (s && /^\d{7}$/.test(s) ? `${+s.slice(0, 3) + 1911}-${s.slice(3, 5)}-${s.slice(5, 7)}` : null);
 const ymd = (s) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null);
+// 證交所／櫃買中心的 OpenAPI 偶爾會暫時連不上：最多試 5 次（間隔 5、10、20、40 秒），每次最多等 60 秒
 async function getJSON(u) {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     try {
-      const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (value-line-report batch)' } });
-      if (r.ok) return await r.json();
+      const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (value-line-report batch)' }, signal: AbortSignal.timeout(60000) });
+      if (r.ok) { const j = await r.json(); if (Array.isArray(j) && j.length) return j; }
     } catch {}
-    await new Promise((res) => setTimeout(res, 3000));
+    if (i < 4) await new Promise((res) => setTimeout(res, 5000 * 2 ** i));
   }
   throw new Error('抓不到 ' + u);
+}
+// 每次成功都存一份；某個來源整個抓不到時，改用上次存的（收盤價會是舊的，清單日期也會顯示舊日期）
+const SNAP = path.join(ROOT, 'data/tw-universe-src.json');
+const snap = fs.existsSync(SNAP) ? JSON.parse(fs.readFileSync(SNAP, 'utf8')) : {};
+const stale = [];
+async function src(key, u) {
+  try { const j = await getJSON(u); snap[key] = j; return j; }
+  catch (e) { if (snap[key]) { stale.push(key); console.log(`${u} 抓不到，改用上次的資料`); return snap[key]; } throw e; }
 }
 
 // ===== (1) 全市場名單與市值 =====
 async function universe() {
   const [twDay, twBasic, otcDay, otcBasic] = await Promise.all([
-    getJSON('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'),
-    getJSON('https://openapi.twse.com.tw/v1/opendata/t187ap03_L'),
-    getJSON('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'),
-    getJSON('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O'),
+    src('twDay', 'https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'),
+    src('twBasic', 'https://openapi.twse.com.tw/v1/opendata/t187ap03_L'),
+    src('otcDay', 'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'),
+    src('otcBasic', 'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O'),
   ]);
+  // 只存需要的欄位，檔案小一點
+  const keep = { twDay: ['Date', 'Code', 'ClosingPrice'], twBasic: ['公司代號', '公司簡稱', '已發行普通股數或TDR原股發行股數', '上市日期'],
+    otcDay: ['Date', 'SecuritiesCompanyCode', 'Close'], otcBasic: ['SecuritiesCompanyCode', 'CompanyAbbreviation', 'IssueShares', 'DateOfListing'] };
+  const slim = Object.fromEntries(Object.entries(snap).map(([k, arr]) => [k, arr.map((x) => Object.fromEntries(keep[k].map((f) => [f, x[f]])))]));
+  fs.mkdirSync(path.dirname(SNAP), { recursive: true });
+  fs.writeFileSync(SNAP, JSON.stringify(slim));
   const list = [];
   const common = (id) => /^[1-9]\d{3}$/.test(id) && !id.startsWith('91'); // 普通股；排除 ETF（0 開頭）、TDR（91 開頭）
   const twClose = Object.fromEntries(twDay.map((x) => [x.Code, { close: num(x.ClosingPrice), date: rocDate(x.Date) }]));
@@ -163,7 +178,7 @@ sell.sort((a, b) => (a.ret ?? 9) - (b.ret ?? 9));
 const out = {
   generatedAt: new Date().toISOString(),
   priceDate: { 上市: (all.find((x) => x.market === '上市') || {}).date, 上櫃: (all.find((x) => x.market === '上櫃') || {}).date },
-  top: TOP, covered, rule: RULE,
+  top: TOP, covered, rule: RULE, staleSources: stale,
   buy, sell, near,
   pending: all.slice(0, TOP).filter((x) => !fund[x.id] || (!fund[x.id].cheap && !fund[x.id].na)).map((x) => x.id),
   na: all.slice(0, TOP).filter((x) => fund[x.id] && fund[x.id].na).map((x) => ({ id: x.id, name: x.name, reason: fund[x.id].reason })),

@@ -28,6 +28,7 @@ jobs:
           BUDGET: ${{ github.event.inputs.budget }}
         run: node tools/batch/tw-alerts.mjs
       - name: Telegram 通知
+        if: always()
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -35,6 +36,7 @@ jobs:
           NOTIFY_TEST: ${{ github.event.inputs.notify_test }}
         run: node tools/batch/notify.mjs
       - name: 存檔
+        if: always()
         run: |
           git config user.name "tw-alerts bot"
           git config user.email "actions@users.noreply.github.com"
