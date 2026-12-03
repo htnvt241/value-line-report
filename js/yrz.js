@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612030238';
+import { isNum, median, mean, addDays } from './util.js?v=202612030433';
 
 // ===== 參數（要調整改這裡） =====
 export const YRZ = {
@@ -8,7 +8,7 @@ export const YRZ = {
   cheapR: 0.15,      // 淑價＝預期報酬 15%
   pricePE: 30,       // 本益比法：貴價＝預期 EPS × 30
   termPE: 14,        // IRR 法：第 8 年賣出價＝第 8 年 EPS × 14（用原站 KO、JPM、2881、2887 校準，原文 12～15 之間）
-  // 選方法：金融股用 IRR 法，其他一律本益比法（依原站 17 檔校準，2026-12-03；只有 KO 例外，原站用 IRR 法，但兩法只差 1%）
+  // 選方法：金融股（不含美股證券經紀商）用 IRR 法，其他一律本益比法（依原站 24 檔校準，2026-12-03；只有 KO 例外）
   payoutDefault: 0.65, // 沒有配息資料時的預期配息率
   payoutFloor: 0.9,  // 預期配息率不低於過去配息率的 90%
   payoutCap: 1.0,    // 預期配息率上限 100%
@@ -94,10 +94,12 @@ function solveIRR(f, price) {
   return (lo + hi) / 2;
 }
 
-// 金融股（銀行、證券、資產管理）：原站一律用 IRR 法（JPM、AMP、2881、2887）
-// 美股看 SEC 產業代碼 6000–6299；保險（63xx，例如健康保險的 MOH）不算。台股看產業別有沒有「金融」。
+// 用 IRR 法的金融股（原站 JPM、AMP、TROW、2881、2887 用 IRR 法）
+// 美股看 SEC 產業代碼：6000–6299，但排除 6211 證券經紀商（原站 MS、GS、BLK 都用本益比法）；保險（63xx，例如 MOH）不算。
+// 注意：6211 的排除是照 7 檔金融股樣本湊出來的規則（2026-12-03），原站看起來不是用 SEC 代碼分類，遇到反例要修改。
+// 台股看產業別有沒有「金融」。
 export function isFinancialYrz(stock) {
-  if (stock.market === 'US') return typeof stock.sic === 'number' && stock.sic >= 6000 && stock.sic <= 6299;
+  if (stock.market === 'US') return typeof stock.sic === 'number' && stock.sic >= 6000 && stock.sic <= 6299 && stock.sic !== 6211;
   return /金融/.test(stock.industry || '');
 }
 

@@ -1,6 +1,6 @@
 // 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
-import { CONFIG } from './config.js?v=202612030238';
-import { isNum, sum, addDays } from './util.js?v=202612030238';
+import { CONFIG } from './config.js?v=202612030433';
+import { isNum, sum, addDays } from './util.js?v=202612030433';
 
 export async function fm(dataset, id, start, token) {
   const u = new URL(CONFIG.FINMIND_URL);
