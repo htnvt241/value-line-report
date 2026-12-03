@@ -3,8 +3,8 @@
 //          ＋什項支出＋其他利益及損失（其他）＋停業單位損益
 // 資料來源：公開資訊觀測站 XBRL 財報（透過 Worker 的 /mops/xbrl，每檔約抓 4 份，Worker 與瀏覽器都長期暫存）
 // 用原站 10 檔驗算：1216、2317、2412、3147、1402、2330 近兩年的扣除金額和原站完全一致（2026-12-03）
-import { CONFIG } from './config.js?v=202612030840';
-import { idb } from './store.js?v=202612030840';
+import { CONFIG } from './config.js?v=202612031032';
+import { idb } from './store.js?v=202612031032';
 
 export const UNUSUAL_CODES = ['N7110', 'N7190', 'N7210', 'N7215', 'N7225', 'N7228', 'N7229', 'N7590', 'N7600', '8100'];
 const VER = 'xbrl1';
@@ -13,7 +13,11 @@ async function getReport(id, y, q) {
   const k = `${VER}:${id}:${y}Q${q}`;
   const hit = await idb.get('meta', k);
   if (hit && hit.d) return hit.d;
-  const r = await fetch(`${CONFIG.WORKER_URL.replace(/\/$/, '')}/mops/xbrl?id=${id}&y=${y}&q=${q}`);
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 60000) : null;
+  let r;
+  try { r = await fetch(`${CONFIG.WORKER_URL.replace(/\/$/, '')}/mops/xbrl?id=${id}&y=${y}&q=${q}`, ctl ? { signal: ctl.signal } : {}); }
+  finally { if (timer) clearTimeout(timer); }
   if (!r.ok) throw new Error(`公開資訊觀測站 XBRL 財報回應錯誤（HTTP ${r.status}）`);
   const j = await r.json();
   if (!j || !j.d || !Object.keys(j.d).length) return null;
@@ -46,12 +50,15 @@ export async function twUnusual(stock) {
   const last = qs[qs.length - 1];
   const lastFY = last.fq === 4 ? last.fy : last.fy - 1;
   const out = {};
-  for (const y of [lastFY, lastFY - 2, lastFY - 4]) {
-    const d = await getReport(stock.ticker, y, 4);
-    for (const yy of [y, y - 1]) { const v = unusualOf(d, yy, 4); if (v !== null) out[`${yy}Q4`] = v; }
-  }
+  // 4 份報告同時抓（每份約 2.5MB，依序抓太慢）
+  const ys = [lastFY, lastFY - 2, lastFY - 4];
+  const [r0, r1, r2, rq] = await Promise.all([...ys.map((y) => getReport(stock.ticker, y, 4)),
+    last.fq < 4 ? getReport(stock.ticker, last.fy, last.fq) : Promise.resolve(null)]);
+  [r0, r1, r2].forEach((d, i) => {
+    for (const yy of [ys[i], ys[i] - 1]) { const v = unusualOf(d, yy, 4); if (v !== null) out[`${yy}Q4`] = v; }
+  });
   if (last.fq < 4) {
-    const d = await getReport(stock.ticker, last.fy, last.fq);
+    const d = rq;
     const cur = unusualOf(d, last.fy, last.fq), prev = unusualOf(d, last.fy - 1, last.fq);
     if (cur === null) return null; // 最新一季拿不到就整個不用（避免 t 列算錯）
     out[`${last.fy}Q${last.fq}`] = cur;

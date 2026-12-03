@@ -1,0 +1,167 @@
+// 台股盈再表到價清單（GitHub Actions 每天跑）
+// (1) 抓證交所、櫃買中心全市場收盤價與發行股數 → 依市值排名，取前 TOP 名普通股
+// (2) 前 TOP 名逐檔用網站同一套盈再表計算（js/yrz.js）算淑價、貴價；財報一季才變，所以結果存在 data/tw-fund.json，
+//     每次只更新最舊的 BUDGET 檔（FinMind 額度：有 token 每小時約 600 次，一檔約 7 次）
+// (3) 用最新收盤價判斷：買點＝作者「合格」條件；賣點＝股價 ≥ 貴價 → 寫 data/tw-alerts.json（網站「台股到價清單」讀這個檔）
+import fs from 'node:fs';
+import path from 'node:path';
+
+globalThis.window = {}; // 網站的 store.js 會檢查 IndexedDB；Node 沒有，讓它安靜地略過
+const warn = console.warn;
+console.warn = (...a) => { if (String(a[0]).includes('IndexedDB')) return; warn(...a); };
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const { loadTW } = await import(path.join(ROOT, 'js/data-tw.js'));
+const { attachTwUnusual } = await import(path.join(ROOT, 'js/twxbrl.js'));
+const { buildYrz, YRZ } = await import(path.join(ROOT, 'js/yrz.js'));
+
+const TOP = +(process.env.TOP || 200);          // 到價清單看市值前幾名
+const UNIVERSE = +(process.env.UNIVERSE || 300); // 財報資料先準備到前幾名（之後的大盤溫度計用）
+const TOKEN = process.env.FINMIND_TOKEN || '';
+const BUDGET = +(process.env.BUDGET || '') || (TOKEN ? 60 : 25); // 這次最多更新幾檔財報
+const STALE_DAYS = +(process.env.STALE_DAYS || 7);        // 財報資料超過幾天就重算
+const FUND = path.join(ROOT, 'data/tw-fund.json');
+const OUT = path.join(ROOT, 'data/tw-alerts.json');
+
+// 「合格」條件（洪瑞泰 Excel 台股工作表 K1）
+const RULE = { minRet: YRZ.cheapR, maxReinvest: 0.8, minPayout: 0.4, minProfit: 5e8, minListedDays: 730 };
+
+const num = (s) => { const v = +String(s ?? '').replace(/,/g, ''); return isFinite(v) ? v : null; };
+const rocDate = (s) => (s && /^\d{7}$/.test(s) ? `${+s.slice(0, 3) + 1911}-${s.slice(3, 5)}-${s.slice(5, 7)}` : null);
+const ymd = (s) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null);
+async function getJSON(u) {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (value-line-report batch)' } });
+      if (r.ok) return await r.json();
+    } catch {}
+    await new Promise((res) => setTimeout(res, 3000));
+  }
+  throw new Error('抓不到 ' + u);
+}
+
+// ===== (1) 全市場名單與市值 =====
+async function universe() {
+  const [twDay, twBasic, otcDay, otcBasic] = await Promise.all([
+    getJSON('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'),
+    getJSON('https://openapi.twse.com.tw/v1/opendata/t187ap03_L'),
+    getJSON('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'),
+    getJSON('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O'),
+  ]);
+  const list = [];
+  const common = (id) => /^[1-9]\d{3}$/.test(id) && !id.startsWith('91'); // 普通股；排除 ETF（0 開頭）、TDR（91 開頭）
+  const twClose = Object.fromEntries(twDay.map((x) => [x.Code, { close: num(x.ClosingPrice), date: rocDate(x.Date) }]));
+  for (const b of twBasic) {
+    const id = b['公司代號'];
+    const p = twClose[id], shares = num(b['已發行普通股數或TDR原股發行股數']);
+    if (!common(id) || !p || !p.close || !shares) continue;
+    list.push({ id, name: String(b['公司簡稱'] || '').replace(/\*$/, ''), market: '上市', close: p.close, date: p.date, shares, listed: ymd(b['上市日期']) });
+  }
+  const otcClose = Object.fromEntries(otcDay.map((x) => [x.SecuritiesCompanyCode, { close: num(x.Close), date: rocDate(x.Date) }]));
+  for (const b of otcBasic) {
+    const id = b.SecuritiesCompanyCode;
+    const p = otcClose[id], shares = num(b.IssueShares);
+    if (!common(id) || !p || !p.close || !shares) continue;
+    list.push({ id, name: String(b.CompanyAbbreviation || '').replace(/\*$/, ''), market: '上櫃', close: p.close, date: p.date, shares, listed: ymd(b.DateOfListing) });
+  }
+  for (const x of list) x.mcap = x.close * x.shares;
+  list.sort((a, b) => b.mcap - a.mcap);
+  list.forEach((x, i) => { x.rank = i + 1; });
+  return list;
+}
+
+// ===== (2) 單檔盈再表 =====
+function summarize(stock, y) {
+  const v = y && y.val;
+  const t = y && y.rows.find((r) => r.isT);
+  const full3 = y ? y.rows.filter((r) => !r.isT).slice(-3) : [];
+  const pays = full3.map((r) => r.payout).filter((p) => typeof p === 'number');
+  const prRow = y ? [...y.rows].reverse().find((r) => typeof r.reinvest === 'number') : null;
+  const base = {
+    industry: stock.industry || '', lastQ: y ? y.lastQ.key : null, updated: new Date().toISOString().slice(0, 10),
+    profitT: t ? t.profit : null, reinvest: prRow ? prRow.reinvest : null,
+    payMin: pays.length === 3 ? Math.min(...pays) : null, roe: y ? y.expected.roe : null, expProfit: y ? y.expected.profit : null,
+  };
+  if (!v || v.na) return { ...base, na: true, reason: v ? v.reason : '財報不足' };
+  return {
+    ...base, method: v.method, cheap: v.cheap, pricey: v.pricey,
+    flows: v.method === 'IRR' ? { divs: v.flows.divs, terminal: v.flows.terminal } : null,
+  };
+}
+const pv = (f, r) => f.divs.reduce((a, d, i) => a + d / Math.pow(1 + r, i + 1), 0) + f.terminal / Math.pow(1 + r, f.divs.length);
+function expReturn(f, price) {
+  if (!f.cheap || !price) return null;
+  if (f.method === 'PER') return Math.pow(f.pricey / price, 1 / YRZ.years) - 1;
+  let lo = -0.5, hi = 2;
+  if (pv(f.flows, lo) < price || pv(f.flows, hi) > price) return null;
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (pv(f.flows, m) > price) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+
+// ===== 主流程 =====
+const all = await universe();
+const uni = all.slice(0, UNIVERSE);
+const fund = fs.existsSync(FUND) ? JSON.parse(fs.readFileSync(FUND, 'utf8')) : {};
+const today = new Date().toISOString().slice(0, 10);
+const age = (d) => (d ? (Date.parse(today) - Date.parse(d)) / 86400000 : Infinity);
+// 先補前 TOP 名，再補到 UNIVERSE；同一層內最舊的先算
+const todo = uni.filter((x) => !fund[x.id] || age(fund[x.id].updated) >= STALE_DAYS)
+  .map((x) => ({ x, tier: x.rank <= TOP ? 0 : 1, age: age(fund[x.id] && fund[x.id].updated) }))
+  .sort((a, b) => a.tier - b.tier || (b.age === a.age ? 0 : b.age > a.age ? 1 : -1))
+  .map((o) => o.x);
+let done = 0, failed = [];
+for (const x of todo.slice(0, BUDGET)) {
+  try {
+    const stock = await loadTW(x.id, TOKEN);
+    await attachTwUnusual(stock, 120000);
+    const y = buildYrz(stock, { price: x.close });
+    fund[x.id] = { name: x.name, ...summarize(stock, y), xbrl: !!stock.twUnusual };
+    done++;
+  } catch (e) {
+    failed.push(`${x.id} ${e.message}`);
+    if (/上限|額度|limit/i.test(e.message)) break; // FinMind 額度用完：下次再繼續
+    fund[x.id] = { ...(fund[x.id] || {}), name: x.name, updated: today, error: e.message };
+  }
+}
+fs.mkdirSync(path.dirname(FUND), { recursive: true });
+fs.writeFileSync(FUND, JSON.stringify(fund));
+
+// ===== (3) 到價清單 =====
+const buy = [], sell = [], near = [];
+let covered = 0;
+for (const x of all.slice(0, TOP)) {
+  const f = fund[x.id];
+  if (!f || f.na || !f.cheap) continue;
+  covered++;
+  const ret = expReturn(f, x.close);
+  const listedDays = x.listed ? (Date.parse(today) - Date.parse(x.listed)) / 86400000 : null;
+  const row = {
+    id: x.id, name: x.name, market: x.market, rank: x.rank, mcap: Math.round(x.mcap / 1e8), close: x.close,
+    cheap: +f.cheap.toFixed(2), pricey: +f.pricey.toFixed(2), method: f.method, ret: ret == null ? null : +ret.toFixed(4),
+    reinvest: f.reinvest == null ? null : +f.reinvest.toFixed(3), payMin: f.payMin == null ? null : +f.payMin.toFixed(3),
+    profitT: f.profitT == null ? null : Math.round(f.profitT / 1e6), roe: f.roe == null ? null : +f.roe.toFixed(3),
+    lastQ: f.lastQ, industry: f.industry,
+  };
+  if (x.close <= f.cheap) {
+    const fails = [];
+    if (!(f.reinvest != null && f.reinvest < RULE.maxReinvest)) fails.push('盈再率');
+    if (!(f.payMin != null && f.payMin > RULE.minPayout)) fails.push('配息率');
+    if (!(f.profitT != null && f.profitT > RULE.minProfit)) fails.push('常利');
+    if (!(listedDays != null && listedDays > RULE.minListedDays)) fails.push('上市未滿2年');
+    if (fails.length) near.push({ ...row, fails }); else buy.push(row);
+  } else if (x.close >= f.pricey) sell.push(row);
+}
+buy.sort((a, b) => (b.ret ?? -9) - (a.ret ?? -9));
+near.sort((a, b) => (b.ret ?? -9) - (a.ret ?? -9));
+sell.sort((a, b) => (a.ret ?? 9) - (b.ret ?? 9));
+const out = {
+  generatedAt: new Date().toISOString(),
+  priceDate: { 上市: (all.find((x) => x.market === '上市') || {}).date, 上櫃: (all.find((x) => x.market === '上櫃') || {}).date },
+  top: TOP, covered, rule: RULE,
+  buy, sell, near,
+  pending: all.slice(0, TOP).filter((x) => !fund[x.id] || (!fund[x.id].cheap && !fund[x.id].na)).map((x) => x.id),
+  na: all.slice(0, TOP).filter((x) => fund[x.id] && fund[x.id].na).map((x) => ({ id: x.id, name: x.name, reason: fund[x.id].reason })),
+};
+fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
+console.log(`更新財報 ${done} 檔、失敗 ${failed.length} 檔；前 ${TOP} 名已涵蓋 ${covered} 檔；買點 ${buy.length}、賣點 ${sell.length}、接近 ${near.length}`);
+if (failed.length) console.log('失敗：\n' + failed.join('\n'));
