@@ -12,6 +12,7 @@
 //   /news?q=...&lang=en|zh           → 新聞搜尋 RSS（Google News；失敗時改用 Bing News）（快取 6 小時）
 //   /mops/basic?id=2330              → 公開資訊觀測站 公司基本資料（成立日期、地址、主要經營業務…）（快取 30 天）
 //   /yahoo/profile/2330.TW           → Yahoo Finance 公司簡介（英文 Description）（找到才快取 30 天）
+//   /mops/xbrl?id=1216&y=2025&q=4    → 公開資訊觀測站 XBRL 財報的損益表與附註項目（盈再表台股常利用）（有資料才快取 30 天）
 
 // SEC 規定要附上聯絡資訊的 User-Agent。可在 Cloudflare 後台設定變數 SEC_UA 覆蓋。
 const DEFAULT_UA = 'value-line-report (personal research site) contact@example.com';
@@ -57,6 +58,11 @@ function route(url) {
     const id = q.get('id') || '';
     if (!/^[0-9A-Z]{4,6}$/.test(id)) return null;
     return { ...mopsReq('t05st03', { companyId: id }), ttl: 2592000, key: `mops-basic-${id}` };
+  }
+  if (p === '/mops/xbrl') {
+    const id = q.get('id') || '', y = q.get('y') || '', s = q.get('q') || '';
+    if (!/^[0-9A-Z]{4,6}$/.test(id) || !/^20\d\d$/.test(y) || !/^[1-4]$/.test(s)) return null;
+    return { xbrl: true, id, y, s, ttl: 2592000, key: `xbrl-${id}-${y}-${s}` };
   }
   if ((m = p.match(/^\/yahoo\/profile\/([A-Za-z0-9.\-]{1,15})$/))) {
     return { yprofile: true, sym: m[1], ttl: 2592000, key: `yprofile-${m[1].toUpperCase()}` };
@@ -105,6 +111,41 @@ async function fetchYahooProfile(sym) {
   return { found: false, retry: true };
 }
 
+// XBRL 財報頁（Big5、約 2.5MB）：只取代號 7xxx、8xxx（損益表）與 N7xxx（營業外收支附註）的數字，依期間（contextRef）分開。
+// 數字用「畫面上的正負號」：括號＝負數（XBRL 的 sign 屬性是會計科目方向，和畫面不一定一致，例如「什項支出」）。
+function parseXbrl(s) {
+  const out = {};
+  const rowRe = /<td[^>]*>\s*(N7\d{3}|[78]\d{3})\s*<\/td>([\s\S]*?)<\/tr>/g;
+  let m;
+  while ((m = rowRe.exec(s))) {
+    if (out[m[1]]) continue;
+    const cells = {};
+    const ixRe = /(\()?<ix:nonFraction([^>]*)>([^<]*)<\/ix:nonFraction>/g;
+    let x;
+    while ((x = ixRe.exec(m[2]))) {
+      const p = x[2].match(/contextRef="From(\d{8})To(\d{8})"/);
+      if (!p) continue;
+      let v = +x[3].replace(/[,\s]/g, '');
+      if (!isFinite(v)) continue;
+      const sc = x[2].match(/scale="(-?\d+)"/);
+      if (sc) v *= Math.pow(10, +sc[1]);
+      cells[p[1] + '-' + p[2]] = x[1] ? -v : v;
+    }
+    if (Object.keys(cells).length) out[m[1]] = cells;
+  }
+  return out;
+}
+async function fetchXbrl(r) {
+  for (const rid of ['C', 'A']) { // C＝合併報表，沒有合併報表的公司用 A（個體）
+    const u = `https://mopsov.twse.com.tw/server-java/t164sb01?step=1&CO_ID=${r.id}&SYEAR=${r.y}&SSEASON=${r.s}&REPORT_ID=${rid}`;
+    const res = await fetch(u, { headers: { 'User-Agent': BROWSER_UA, 'Accept': 'text/html' } });
+    if (!res.ok) continue;
+    const d = parseXbrl(new TextDecoder('latin1').decode(await res.arrayBuffer()));
+    if (Object.keys(d).length) return { rid, d };
+  }
+  return null;
+}
+
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 export default {
@@ -113,7 +154,7 @@ export default {
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS });
 
     const url = new URL(request.url);
-    if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'value-line-report worker', version: 3 });
+    if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'value-line-report worker', version: 4 });
     const r = route(url);
     if (!r) return new Response('Not found', { status: 404, headers: CORS });
 
@@ -127,7 +168,11 @@ export default {
     }
 
     let body, extra = {};
-    if (r.yprofile) {
+    if (r.xbrl) {
+      const x = await fetchXbrl(r);
+      if (!x) return json({ rid: null, d: {} }); // 沒有資料不快取（可能還沒公布或暫時查不到）
+      body = JSON.stringify(x);
+    } else if (r.yprofile) {
       const y = await fetchYahooProfile(r.sym);
       // 沒找到就不快取（之後還會再試）
       if (!y.found) return json({ desc: null, retry: !!y.retry });

@@ -3,6 +3,7 @@ import { GOLDEN } from './golden.js?v=202612030820';
 import { loadTW } from './data-tw.js?v=202612030820';
 import { loadUS } from './data-us.js?v=202612030820';
 import { buildYrz } from './yrz.js?v=202612030820';
+import { attachTwUnusual } from './twxbrl.js?v=202612030808';
 import { idb, cacheKey } from './store.js?v=202612030820';
 
 const $ = (s) => document.querySelector(s);
@@ -19,9 +20,10 @@ async function load(t, fresh) {
   const mk = /^\d/.test(t) ? 'TW' : 'US';
   if (!fresh) {
     const o = await idb.get('stocks', cacheKey(mk, t));
-    if (o && o.d && Date.now() - o.t < CACHE_OK_DAYS * 86400000) return { d: o.d, how: '暫存' };
+    if (o && o.d && Date.now() - o.t < CACHE_OK_DAYS * 86400000) { if (mk === 'TW') await attachTwUnusual(o.d); return { d: o.d, how: '暫存' }; }
   }
   const d = mk === 'TW' ? await loadTW(t, localStorage.getItem('finmindToken')) : await loadUS(t);
+  if (mk === 'TW') await attachTwUnusual(d);
   return { d, how: '重抓' };
 }
 
