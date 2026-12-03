@@ -43,5 +43,4 @@ jobs:
           git add data/
           if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
           git commit -m "更新台股到價清單 $(date -u +%F)"
-          git pull --rebase -q || true
-          git push
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

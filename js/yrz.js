@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612031032';
+import { isNum, median, mean, addDays } from './util.js?v=202612031146';
 
 // ===== 參數（要調整改這裡） =====
 // 公式依洪瑞泰「盈再表」Excel（盈再表250702，美股／台股工作表 V2:AA20）逐格對照（2026-12-03）
@@ -124,7 +124,15 @@ export function valuate({ eps, nav0, roe, payout, price, paid0, tax, eqOK }) {
 // opts.cutoff：只用這一季（含）以前的資料（畫歷史線用）
 export function buildYrz(stock, opts = {}) {
   // 台股：有觀測站 XBRL 的異常利益（twxbrl.js）就用它，沒有才用近似法
-  const gains = stock.market === 'TW' ? (stock.twUnusual || oneTimeGains(stock.quarters))
+  // XBRL 只涵蓋最近幾年（盈再表本身只需要近 5 年）；更早的季別（歷史淑貴價線用）仍用近似法
+  const twGains = () => {
+    const tu = stock.twUnusual;
+    if (!tu) return oneTimeGains(stock.quarters);
+    const minY = Math.min(...Object.keys(tu).map((k) => +k.slice(0, 4)));
+    const h = oneTimeGains(stock.quarters);
+    return { ...Object.fromEntries(Object.entries(h).filter(([k]) => +k.slice(0, 4) < minY)), ...tu };
+  };
+  const gains = stock.market === 'TW' ? twGains()
     : Object.fromEntries(stock.quarters.filter((q) => isNum(q.nonRec) && q.nonRec !== 0).map((q) => [q.key, q.nonRec]));
   let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q) - (gains[q.key] || 0), oneTime: gains[q.key] || 0, eq: EQ(q), eqc: EQC(q) }));
   if (opts.cutoff) Q = Q.filter((q) => q.key <= opts.cutoff);
