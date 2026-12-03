@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612030214';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030214';
+import { CONFIG } from './config.js?v=202612030238';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030238';
 
 async function getJSON(path) {
   if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
