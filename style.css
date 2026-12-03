@@ -283,7 +283,8 @@ body.view-yrz main { max-width: 1410px; }
 
 /* 盈再表：查詢紀錄／台股到價清單 分頁、到價清單表格 */
 .ypanel { display: flex; gap: 6px; margin: 8px 0; }
-.ypanel button { padding: 5px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.ypanel button { padding: 5px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; color: #1e293b; }
+.ypanel button:hover:not(.on) { background: #f1f5f9; }
 .ypanel button.on { background: #1e40af; color: #fff; border-color: #1e40af; }
 .alerts { padding: 12px 16px; }
 .alerts .zone-h { margin: 18px 0 4px; font-size: 16px; }
