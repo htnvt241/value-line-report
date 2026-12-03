@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612030127';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030127';
+import { fmt, isNum, addDays } from './util.js?v=202612030214';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030214';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -21,8 +21,8 @@ export function yrzCardHTML(stock, y, meta, key) {
   else boxes = box('預期報酬%', isNum(v.ret) ? pc(v.ret) : '—', v.ret < 0 ? 'neg' : '') + box('淑價', px(v.cheap)) + box('貴價', px(v.pricey)) + box('NAV', isNum(y.nav) && y.nav < 0 ? `(${px(-y.nav)})` : px(y.nav), y.nav < 0 ? 'neg' : '');
 
   const method = !y ? '' : v.na ? `無法估值：${esc(v.reason)}（不顯示淑價／貴價）`
-    : v.method === 'PER' ? `本益比法：貴價＝預期 EPS ${px(y.expected.eps)} × ${YRZ.pricePE}；淑價＝貴價 ÷ 1.15⁸${v.why ? `（${esc(v.why)}，改用本益比法）` : ''}`
-    : `IRR 法：未來 ${YRZ.years} 年股利＋第 ${YRZ.years} 年 EPS × ${YRZ.termPE} 賣出；貴價＝不折現、淑價＝以 15% 折現`;
+    : v.method === 'PER' ? `本益比法：貴價＝預期 EPS ${px(y.expected.eps)} × ${YRZ.pricePE}；淑價＝貴價 ÷ 1.15⁸${v.why ? `（${esc(v.why)}）` : ''}`
+    : `IRR 法：未來 ${YRZ.years} 年股利＋第 ${YRZ.years} 年 EPS × ${YRZ.termPE} 賣出；貴價＝不折現、淑價＝以 15% 折現${v.why ? `（${esc(v.why)}）` : ''}`;
 
   return `
     <div class="ycard-head">
