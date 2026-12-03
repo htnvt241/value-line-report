@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612030614';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030614';
+import { CONFIG } from './config.js?v=202612030615';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030615';
 
 async function getJSON(path) {
   if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
@@ -270,6 +270,7 @@ export async function loadUS(input) {
     niCommon: isNum(dur.niCommon) ? dur.niCommon : null,
     equityCommon: isNum(inst.equity) ? inst.equity - (isNum(inst.pref) ? inst.pref : 0) : null,
     ltAssets: isNum(inst.ppe) || isNum(inst.ltInv) ? (inst.ppe || 0) + (inst.ltInv || 0) + (inst.rou || 0) : null,
+    rou: isNum(inst.rou) ? inst.rou : null, // 2019 年新租賃會計準則才開始有，盈再率兩端都有才算進去（yrz.js）
   });
 
   // 一次性損益（盈再表常利用）：正數＝要從淨利扣掉的金額（利益為正、費用為負）

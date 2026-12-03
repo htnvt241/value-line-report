@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612030614';
+import { isNum, median, mean, addDays } from './util.js?v=202612030615';
 
 // ===== 參數（要調整改這裡） =====
 // 公式依洪瑞泰「盈再表」Excel（盈再表250702，美股／台股工作表 V2:AA20）逐格對照（2026-12-03）
@@ -134,7 +134,7 @@ export function buildYrz(stock, opts = {}) {
   // 年報（美股來自 10-K；有些公司某一季抓不到時用年報補）
   const annByFy = Object.fromEntries((stock.annual || []).map((a) => [a.fy, a]));
   const annOK = (fy) => annByFy[fy] && `${fy}Q4` <= lastKey;
-  const q4 = (fy) => byKey[`${fy}Q4`] || (annOK(fy) ? { key: `${fy}Q4`, fy, fq: 4, end: annByFy[fy].end, eq: EQ(annByFy[fy]), eqc: EQC(annByFy[fy]), shares: annByFy[fy].shares, ltAssets: annByFy[fy].ltAssets } : undefined);
+  const q4 = (fy) => byKey[`${fy}Q4`] || (annOK(fy) ? { key: `${fy}Q4`, fy, fq: 4, end: annByFy[fy].end, eq: EQ(annByFy[fy]), eqc: EQC(annByFy[fy]), shares: annByFy[fy].shares, ltAssets: annByFy[fy].ltAssets, rou: annByFy[fy].rou } : undefined);
   // 完整年度：四季淨利都有；缺季時用年報
   const yearProfit = (fy) => {
     const qs = [1, 2, 3, 4].map((n) => byKey[`${fy}Q${n}`]);
@@ -166,7 +166,10 @@ export function buildYrz(stock, opts = {}) {
     const q16 = idx >= 15 ? Q.slice(idx - 15, idx + 1) : null;
     if (endQ && baseQ && isNum(endQ.ltAssets) && isNum(baseQ.ltAssets) && q16 && q16.every((q) => isNum(q.ni))) {
       const p16 = q16.reduce((a, q) => a + q.ni, 0);
-      if (p16 > 0) reinvest = (endQ.ltAssets - baseQ.ltAssets) / p16; else reinvestLoss = true;
+      // 美股營業租賃使用權資產：起點（2019 年以前）沒有時兩端都不算，避免準則改變造成盈再率暴增
+      const both = isNum(endQ.rou) && isNum(baseQ.rou);
+      const lt = (q) => q.ltAssets - (!both && isNum(q.rou) ? q.rou : 0);
+      if (p16 > 0) reinvest = (lt(endQ) - lt(baseQ)) / p16; else reinvestLoss = true;
     }
     // 配息率：A＝今年股利 ÷ 去年常利；B＝(股利＋庫藏股買回) ÷ 去年常利
     // 表格顯示 B（Excel F 欄）；預期配息率另用 (A+B)/2（Excel V14:X14）；paid＝股利＋庫藏股總額（IRR 法第 1 年用）
