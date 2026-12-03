@@ -1,5 +1,5 @@
 // 把原始財報數字算成 Value Line 式的各項比率
-import { isNum, div, sub, sum, median, mean, cagr, growth } from './util.js?v=202612031146';
+import { isNum, div, sub, sum, median, mean, cagr, growth } from './util.js?v=202612031147';
 
 // 某段期間內的月股價：平均、最高、最低
 function priceStats(monthly, start, end) {
