@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612030615';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030615';
+import { CONFIG } from './config.js?v=202612030629';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030629';
 
 async function getJSON(path) {
   if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
@@ -63,6 +63,10 @@ const ONE_TIME = {
     'ImpairmentOfIntangibleAssetsExcludingGoodwill', 'ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill', 'ImpairmentOfLongLivedAssetsHeldForUse'],
 };
 
+// 同一期間有多個申報版本時（例如 AMP 2022 年淨利：2023 年報 2,559，2024 年因保險新準則追溯改成 3,149），
+// 用「最早申報」的版本＝當年第一次公布的數字（原站背後的資料商也是這樣）。dur＝損益／現金流，inst＝資產負債表。
+export const US_OPTS = { original: { dur: true, inst: false } };
+
 function factsOf(gaap, concept) {
   const c = gaap[concept];
   if (!c) return [];
@@ -72,6 +76,7 @@ function factsOf(gaap, concept) {
 // 依優先順序合併：同一期間取第一個有值的科目；同科目同期間取最新申報
 function merged(gaap, concepts, instant, pickMax) {
   const out = new Map();
+  const orig = instant ? US_OPTS.original.inst : US_OPTS.original.dur;
   for (const concept of concepts) {
     const seen = new Map();
     for (const f of factsOf(gaap, concept)) {
@@ -81,7 +86,7 @@ function merged(gaap, concepts, instant, pickMax) {
       // 同期間優先用 10-K／10-Q 的數字：8-K 等其他表格重複揭露的同一數字（例如 KO 2022 年報數字也出現在 8-K）不可蓋掉正式財報，
       // 否則會因為「不是 10-K」而整個會計年度被略過
       const rank = (x) => (/^10-[KQ]/.test(x.form || '') ? 1 : 0);
-      if (!prev || rank(f) > rank(prev) || (rank(f) === rank(prev) && f.filed > prev.filed)) seen.set(k, f);
+      if (!prev || rank(f) > rank(prev) || (rank(f) === rank(prev) && (orig ? f.filed < prev.filed : f.filed > prev.filed))) seen.set(k, f);
     }
     for (const [k, f] of seen) if (!out.has(k) || (pickMax && Math.abs(f.val) > Math.abs(out.get(k).val))) out.set(k, f);
   }
@@ -313,6 +318,12 @@ export async function loadUS(input) {
       row.nonRec = otCum(F, q) - otCum(F, q - 1);
       if (isNum(row.revenue) || isNum(row.netIncome)) quarters.push(row);
     }
+  }
+  // 季報常沒申報營業租賃使用權資產（例如 CASY 只在年報申報）：沿用一年內最近一次的數字，盈再率的 t 列才不會漏算
+  let lastRou = null;
+  for (const q of quarters) {
+    if (isNum(q.rou)) { lastRou = q; continue; }
+    if (lastRou && daysBetween(lastRou.end, q.end) <= 370 && isNum(q.ltAssets)) { q.rou = lastRou.rou; q.ltAssets += lastRou.rou; }
   }
   const annual = fiscal.filter((F) => !F.partial).map((F) => {
     const row = build({ fy: F.fy, start: F.start, end: F.end }, durRow((facts) => findDur(facts, F.start, F.end)), instRow(F.end));
