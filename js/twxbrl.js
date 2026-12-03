@@ -71,13 +71,13 @@ export async function twUnusual(stock) {
 }
 
 // 掛到股票資料上（失敗或逾時就不掛，盈再表改用舊的近似法）
-export async function attachTwUnusual(stock, timeoutMs = 30000) {
+export async function attachTwUnusual(stock, timeoutMs = 30000, quiet = false) {
   if (!stock || stock.market !== 'TW' || !CONFIG.WORKER_URL) return stock;
   const last = (stock.quarters || []).slice(-1)[0];
   if (stock.twUnusual && stock.twUnusualKey === (last && last.key)) return stock;
   try {
     const r = await Promise.race([twUnusual(stock), new Promise((_, rej) => setTimeout(() => rej(new Error('逾時')), timeoutMs))]);
     stock.twUnusual = r; stock.twUnusualKey = last && last.key;
-  } catch (e) { console.warn('台股異常利益取得失敗，改用近似法', e); }
+  } catch (e) { if (!quiet) console.warn('台股異常利益取得失敗，改用近似法', e.message || e); }
   return stock;
 }
