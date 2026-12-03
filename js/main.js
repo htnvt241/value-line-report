@@ -1,16 +1,16 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612030808';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612030808';
-import { buildYrz, historySteps } from './yrz.js?v=202612030808';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612030808';
-import { loadProfile, profileHTML } from './profile.js?v=202612030808';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612030808';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612030808';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612030808';
-import { score } from './scoring.js?v=202612030808';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612030808';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612030808';
-import { attachSuggest } from './suggest.js?v=202612030808';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612030808';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612030813';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612030813';
+import { buildYrz, historySteps } from './yrz.js?v=202612030813';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612030813';
+import { loadProfile, profileHTML } from './profile.js?v=202612030813';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612030813';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612030813';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612030813';
+import { score } from './scoring.js?v=202612030813';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612030813';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612030813';
+import { attachSuggest } from './suggest.js?v=202612030813';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612030813';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -158,7 +158,8 @@ function setCardStatus(key, text) {
 function metaText(e) {
   const lastQ = e.stock.quarters[e.stock.quarters.length - 1];
   const how = { cache: '使用瀏覽器暫存', probe: '已向資料來源確認沒有新財報，只更新股價', full: '剛從資料來源完整抓取' }[e.meta.how];
-  return `財報截至 ${lastQ ? lastQ.key : '—'}｜上次檢查 ${tstr(e.meta.checked)}｜${how}`;
+  const warn = (e.stock.warn || []).length ? `｜⚠ ${e.stock.warn.join('；')}` : '';
+  return `財報截至 ${lastQ ? lastQ.key : '—'}｜上次檢查 ${tstr(e.meta.checked)}｜${how}${warn}`;
 }
 async function fromCache(it) {
   const o = await readCache(it.mk, it.id);
@@ -170,23 +171,59 @@ async function fromCache(it) {
 const pagerHTML = (pages) => (pages <= 1 ? '' : `<div class="ypager no-print">${Array.from({ length: pages }, (_, i) =>
   `<button type="button" data-page="${i + 1}" class="${i + 1 === yPage ? 'on' : ''}">${i + 1}</button>`).join('')}</div>`);
 
+// 清單排序與篩選（存在瀏覽器）：recent＝查詢先後、ret＝預期報酬高到低、cheap＝離淑價最近（股價 ÷ 淑價 由小到大）
+const SORTS = { recent: '查詢先後', ret: '預期報酬 高→低', cheap: '離淑價最近' };
+const FILTERS = { all: '全部', cheap: '只看低於淑價', pricey: '只看高於貴價', mid: '只看淑價～貴價之間' };
+const yrzOf = (e) => { if (e && e.yrz === undefined) e.yrz = buildYrz(e.stock); return e && e.yrz && !e.yrz.val.na ? e.yrz : null; };
+const zoneOf = (e) => {
+  const y = yrzOf(e);
+  if (!y || !isFinite(e.stock.price)) return null;
+  return e.stock.price < y.val.cheap ? 'cheap' : e.stock.price > y.val.pricey ? 'pricey' : 'mid';
+};
+async function arrangeList(list) {
+  const sort = store('ySort') || 'recent', filter = store('yFilter') || 'all';
+  if (sort === 'recent' && filter === 'all') return { items: list, zones: null };
+  const info = [];
+  for (const it of list) info.push({ it, e: mem.get(it.key) || await fromCache(it) });
+  let arr = info;
+  if (filter !== 'all') arr = arr.filter((x) => zoneOf(x.e) === filter);
+  const key = (x) => {
+    const y = yrzOf(x.e);
+    if (!y) return Infinity;
+    if (sort === 'ret') return isFinite(y.val.ret) ? -y.val.ret : Infinity;
+    if (sort === 'cheap') return x.e.stock.price / y.val.cheap;
+    return 0;
+  };
+  if (sort !== 'recent') arr = [...arr].sort((a, b) => key(a) - key(b));
+  return { items: arr.map((x) => x.it), zones: info };
+}
+const selHTML = (id, opts, cur) => `<select id="${id}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
+
 async function renderList(page) {
   if (page) yPage = page;
   const gen = ++queueGen;
-  const list = await getList();
+  const all = await getList();
+  if (gen !== queueGen || view !== 'yrz') return;
+  const { items: list, zones } = await arrangeList(all);
   if (gen !== queueGen || view !== 'yrz') return;
   const pages = Math.max(1, Math.ceil(list.length / LIST.perPage));
   yPage = Math.min(Math.max(1, yPage), pages);
   const items = list.slice((yPage - 1) * LIST.perPage, yPage * LIST.perPage);
   document.title = items.length ? `${items[0].name} ${items[0].id}｜盈再表` : '盈再表';
-  if (!list.length) {
+  if (!all.length) {
     $('#out').innerHTML = `<div class="intro"><p>還沒有查詢紀錄。在上方輸入股票代號後，會依查詢先後往下排列（新查的在最上面），每頁 ${LIST.perPage} 檔、最多 ${LIST.pages} 頁；超過時自動刪除最早查的那一檔。</p></div>`;
     return;
   }
-  $('#out').innerHTML = `<div class="ylist-head no-print">查詢紀錄 ${list.length} 檔｜每頁 ${LIST.perPage} 檔、最多 ${LIST.pages} 頁（共 ${LIST.perPage * LIST.pages} 檔），超過時自動刪除最早查的${pagerHTML(pages)}</div>
+  const cnt = zones ? { cheap: 0, pricey: 0 } : null;
+  if (zones) zones.forEach((x) => { const z = zoneOf(x.e); if (z in cnt) cnt[z]++; });
+  const shownNote = list.length !== all.length ? `｜符合條件 ${list.length} 檔` : '';
+  $('#out').innerHTML = `<div class="ylist-head no-print">查詢紀錄 ${all.length} 檔${shownNote}｜每頁 ${LIST.perPage} 檔、最多 ${LIST.pages} 頁（共 ${LIST.perPage * LIST.pages} 檔），超過時自動刪除最早查的
+    <span class="ysort">排序 ${selHTML('ySort', SORTS, store('ySort') || 'recent')} 篩選 ${selHTML('yFilter', FILTERS, store('yFilter') || 'all')}${cnt ? `<span class="muted">（低於淑價 ${cnt.cheap} 檔、高於貴價 ${cnt.pricey} 檔；排序依暫存資料）</span>` : ''}</span>${pagerHTML(pages)}</div>
+    ${list.length ? '' : '<div class="intro"><p>沒有符合篩選條件的股票。</p></div>'}
     <div class="ylist">${items.map((it) => `<section class="report ycard" data-key="${escH(it.key)}"><div class="ycard-head"><h2><span class="tk">${escH(it.id)}</span> ${escH(it.name)}</h2><span class="sub">讀取中…</span></div></section>`).join('')}</div>
     ${pagerHTML(pages)}${yrzNotesHTML()}`;
   $('#out').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { renderList(+b.dataset.page); window.scrollTo(0, 0); }));
+  ['ySort', 'yFilter'].forEach((id) => { const el = $('#' + id); if (el) el.addEventListener('change', () => { store(id, el.value); renderList(1); }); });
   // 1) 先用暫存資料全部畫出來
   const missing = [];
   for (const it of items) {
@@ -215,8 +252,8 @@ async function renderList(page) {
 function fillCard(key, e) {
   const c = card(key);
   if (!c) return;
-  if (e.yrz === undefined) {
-    e.yrz = buildYrz(e.stock);
+  if (e.yrz === undefined) e.yrz = buildYrz(e.stock);
+  if (e.steps === undefined) {
     const daily = e.stock.daily || [];
     e.steps = daily.length ? historySteps(e.stock, addDaysISO(daily[daily.length - 1][0], -Math.round(365.25 * 5))) : [];
   }

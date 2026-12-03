@@ -273,3 +273,10 @@ body.view-yrz main { max-width: 1410px; }
 .ycard .ytab-body table.ytbl th, .ycard .ytab-body table.ytbl td { padding: 3px 4px; }
 .ycard .ytab-body table.calc th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
 .ycard .ytab-body table.calc input { width: 108px; font-size: 11.5px; padding: 1px 2px; }
+
+/* 盈再表：低於淑價／高於貴價標籤、清單排序 */
+.zone { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; margin-left: 4px; }
+.zone-cheap { background: #16a34a; }
+.zone-pricey { background: #dc2626; }
+.ysort { margin-left: 12px; white-space: nowrap; }
+.ysort select { font-size: 13px; padding: 1px 4px; margin: 0 6px 0 2px; }

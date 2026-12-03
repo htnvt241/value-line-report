@@ -1,12 +1,22 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612030808';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030808';
+import { CONFIG } from './config.js?v=202612030813';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030813';
 
+// 錯誤訊息寫清楚是哪一個資料來源出問題（Worker 本身、SEC、Yahoo）
+const srcName = (path) => (path.startsWith('/sec/') ? 'SEC EDGAR（美股財報）' : path.startsWith('/yahoo/') ? 'Yahoo Finance（美股股價）' : '資料來源');
 async function getJSON(path) {
   if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
-  const r = await fetch(CONFIG.WORKER_URL.replace(/\/$/, '') + path);
-  if (!r.ok) throw new Error(`資料來源回應錯誤（${r.status}）：${path.split('?')[0]}`);
-  return r.json();
+  let r;
+  try { r = await fetch(CONFIG.WORKER_URL.replace(/\/$/, '') + path); }
+  catch { throw new Error('連不上 Cloudflare Worker（美股資料的轉送站）。可能是網路斷線，或 Worker 的免費額度（每天 10 萬次）用完、暫時故障；稍後再試。'); }
+  if (!r.ok) {
+    const src = srcName(path);
+    const hint = r.status === 429 || r.status === 403 ? '查詢太頻繁被暫時擋下，請過幾分鐘再試。'
+      : r.status === 404 ? '查不到這筆資料。'
+      : r.status >= 500 ? '對方伺服器暫時故障，請稍後再試。' : '';
+    throw new Error(`${src}回應錯誤（HTTP ${r.status}）。${hint}`);
+  }
+  try { return await r.json(); } catch { throw new Error(`${srcName(path)}回傳的資料格式不對，可能是暫時故障，請稍後再試。`); }
 }
 
 // 各欄位可能用到的 XBRL 科目，依優先順序
@@ -376,8 +386,11 @@ export async function loadUS(input) {
     ...Object.values(mev.splits || {}).map((x) => ({ date: d10(x.date), cash: 0, ratio: 1, split: `${x.numerator}:${x.denominator}` })),
   ].filter((e) => e.date < firstDaily);
   dc.divEvents = [...olderEvents, ...dc.divEvents].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const warn = [];
+  if (!chart) warn.push('Yahoo Finance 月股價暫時取不到');
+  if (!dchart) warn.push('Yahoo Finance 日股價暫時取不到，股價圖、還原股價不完整');
   return {
-    ...dc, priceSplitAdjusted: true, lastFiled,
+    ...dc, priceSplitAdjusted: true, lastFiled, warn,
     market: 'US', ticker: sym, cik, name: factsJ.entityName || subs.name || sym,
     industry: subs.sicDescription || '', sic: subs.sic ? +subs.sic : null, exchange: (subs.exchanges || [])[0] || '',
     currency: 'USD', moneyUnit: 'mil',
@@ -407,6 +420,7 @@ export async function refreshUSPrice(stock) {
     getJSON(`/yahoo/chart/${encodeURIComponent(sym)}?range=2y&interval=1mo&events=div`).catch(() => null),
   ]);
   if (d) { stock.daily = d.daily; stock.divEvents = d.divEvents; }
+  if (d && chart) stock.warn = [];
   const res = chart && chart.chart && chart.chart.result && chart.chart.result[0];
   if (res) {
     const qd = res.indicators.quote[0];

@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612030808';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030808';
+import { fmt, isNum, addDays } from './util.js?v=202612030813';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030813';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -29,6 +29,7 @@ export function yrzCardHTML(stock, y, meta, key) {
       <h2><span class="tk">${esc(stock.ticker)}</span> ${esc(stock.name)}</h2>
       <span class="sub">${esc([stock.market === 'TW' ? '台股' : '美股', stock.exchange, stock.industry].filter(Boolean).join('｜'))}</span>
       <span class="sub">股價 <b>${px(stock.price)}</b> ${esc(stock.priceDate || '')}</span>
+      ${v && !v.na && isNum(stock.price) ? (stock.price < v.cheap ? '<span class="zone zone-cheap">低於淑價</span>' : stock.price > v.pricey ? '<span class="zone zone-pricey">高於貴價</span>' : '') : ''}
       <span class="ycard-acts no-print">
         <button type="button" class="ghost small" data-act="vl" data-key="${esc(key)}">Value Line 報告</button>
         <button type="button" class="ghost small" data-act="reload" data-key="${esc(key)}">重新抓取</button>
