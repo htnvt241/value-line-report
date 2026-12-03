@@ -18,7 +18,8 @@ const { buildYrz, YRZ } = await import(path.join(ROOT, 'js/yrz.js'));
 const TOP = +(process.env.TOP || 200);          // 到價清單看市值前幾名
 const UNIVERSE = +(process.env.UNIVERSE || 300); // 財報資料先準備到前幾名（之後的大盤溫度計用）
 const TOKEN = process.env.FINMIND_TOKEN || '';
-const BUDGET = +(process.env.BUDGET || '') || (TOKEN ? 60 : 25); // 這次最多更新幾檔財報
+const BUDGET = +(process.env.BUDGET || '') || (TOKEN ? 40 : 20);
+const MAX_MINUTES = +(process.env.MAX_MINUTES || 20); // 超過這個時間就不再開始算新的一檔（避免一次跑太久） // 這次最多更新幾檔財報
 const STALE_DAYS = +(process.env.STALE_DAYS || 7);        // 財報資料超過幾天就重算
 const FUND = path.join(ROOT, 'data/tw-fund.json');
 const OUT = path.join(ROOT, 'data/tw-alerts.json');
@@ -125,10 +126,14 @@ const todo = uni.filter((x) => !fund[x.id] || age(fund[x.id].updated) >= STALE_D
   .sort((a, b) => a.tier - b.tier || (b.age === a.age ? 0 : b.age > a.age ? 1 : -1))
   .map((o) => o.x);
 let done = 0, failed = [];
+const t0 = Date.now();
+const saveFund = () => { fs.mkdirSync(path.dirname(FUND), { recursive: true }); fs.writeFileSync(FUND, JSON.stringify(fund)); };
 for (const x of todo.slice(0, BUDGET)) {
+  if ((Date.now() - t0) / 60000 > MAX_MINUTES) { console.log(`已超過 ${MAX_MINUTES} 分鐘，其餘下次再算`); break; }
+  const ts = Date.now();
   try {
     const stock = await loadTW(x.id, TOKEN);
-    await attachTwUnusual(stock, 120000);
+    await attachTwUnusual(stock, 120000, true);
     const y = buildYrz(stock, { price: x.close });
     const rec = { name: x.name, ...summarize(stock, y), xbrl: !!stock.twUnusual };
     // 觀測站 XBRL 偶爾逾時：非金融股沒抓到就下次再試（最多 3 次），不要等 7 天
@@ -138,14 +143,15 @@ for (const x of todo.slice(0, BUDGET)) {
     }
     fund[x.id] = rec;
     done++;
+    console.log(`${x.rank}. ${x.id} ${x.name}：${rec.na ? 'NA' : `${rec.method} 淑 ${rec.cheap.toFixed(1)}／貴 ${rec.pricey.toFixed(1)}`}${rec.xbrl ? '' : '（XBRL 沒抓到，用近似法）'}　${Math.round((Date.now() - ts) / 1000)} 秒`);
   } catch (e) {
     failed.push(`${x.id} ${e.message}`);
     if (/上限|額度|limit/i.test(e.message)) break; // FinMind 額度用完：下次再繼續
     fund[x.id] = { ...(fund[x.id] || {}), name: x.name, updated: today, error: e.message };
   }
+  saveFund(); // 每算完一檔就存，中途被取消也不會白算
 }
-fs.mkdirSync(path.dirname(FUND), { recursive: true });
-fs.writeFileSync(FUND, JSON.stringify(fund));
+saveFund();
 
 // ===== (3) 到價清單 =====
 const buy = [], sell = [], near = [];
