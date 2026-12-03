@@ -8,7 +8,7 @@ export const YRZ = {
   cheapR: 0.15,      // 淑價＝預期報酬 15%
   pricePE: 30,       // 本益比法：貴價＝預期 EPS × 30
   termPE: 14,        // IRR 法：第 8 年賣出價＝第 8 年 EPS × 14（用原站 KO、JPM、2881、2887 校準，原文 12～15 之間）
-  switchTol: 0.20,   // IRR 法與本益比法的淑貴均價差超過 20% → 改用本益比法；20% 以內取較保守（較低）的一個
+  switchTol: 0.20,   // IRR 法與本益比法的淑貴均價差超過 20% → 用本益比法；20% 以內取較高的一個；金融股一律用 IRR 法（依原站 10 檔校準，2026-12-03）
   payoutDefault: 0.65, // 沒有配息資料時的預期配息率
   payoutFloor: 0.9,  // 預期配息率不低於過去配息率的 90%
   payoutCap: 1.0,    // 預期配息率上限 100%
@@ -94,8 +94,15 @@ function solveIRR(f, price) {
   return (lo + hi) / 2;
 }
 
+// 金融股（銀行、證券、資產管理）：原站一律用 IRR 法（JPM、AMP、2881、2887）
+// 美股看 SEC 產業代碼 6000–6299；保險（63xx，例如健康保險的 MOH）不算。台股看產業別有沒有「金融」。
+export function isFinancialYrz(stock) {
+  if (stock.market === 'US') return typeof stock.sic === 'number' && stock.sic >= 6000 && stock.sic <= 6299;
+  return /金融/.test(stock.industry || '');
+}
+
 // 選方法、算預期報酬
-export function valuate({ eps, nav0, roe, payout, price }) {
+export function valuate({ eps, nav0, roe, payout, price, financial }) {
   const per = perMethod(eps);
   if (!per) return { na: true, reason: isNum(eps) ? '預期常利 ≤ 0' : '資料不足' };
   const irr = irrMethod(nav0, roe, payout);
@@ -103,11 +110,12 @@ export function valuate({ eps, nav0, roe, payout, price }) {
   if (irr) {
     const a = (per.pricey + per.cheap) / 2, b = (irr.pricey + irr.cheap) / 2;
     const diff = Math.abs(b - a) / a;
-    if (diff > YRZ.switchTol) why = `IRR 法與本益比法差 ${Math.round(diff * 100)}%`;
-    else if (b < a) v = irr;
-    else why = `兩法差 ${Math.round(diff * 100)}%，取較保守的本益比法`;
+    if (financial) { v = irr; why = '金融股用 IRR 法'; }
+    else if (diff > YRZ.switchTol) why = `IRR 法與本益比法差 ${Math.round(diff * 100)}%，改用本益比法`;
+    else if (b > a) { v = irr; why = `兩法差 ${Math.round(diff * 100)}%，取較高的 IRR 法`; }
+    else why = `兩法差 ${Math.round(diff * 100)}%，取較高的本益比法`;
     v = { ...v, diff };
-  } else why = isNum(nav0) && nav0 <= 0 ? '淨值為負，IRR 法不適用' : 'IRR 法資料不足';
+  } else why = isNum(nav0) && nav0 <= 0 ? '淨值為負，IRR 法不適用，用本益比法' : 'IRR 法資料不足，用本益比法';
   let ret = null;
   if (isNum(price) && price > 0) {
     ret = v.method === 'PER' ? Math.pow(v.pricey / price, 1 / YRZ.years) - 1 : solveIRR(v.flows, price);
@@ -203,7 +211,7 @@ export function buildYrz(stock, opts = {}) {
   const nav = isNum(lastQ.eqc) && isNum(lastShares) && lastShares > 0 ? lastQ.eqc / lastShares : null;
 
   const price = opts.price !== undefined ? opts.price : stock.price;
-  const val = valuate({ eps: expEps, nav0, roe: expRoe, payout: expPayout, price });
+  const val = valuate({ eps: expEps, nav0, roe: expRoe, payout: expPayout, price, financial: isFinancialYrz(stock) });
 
   return {
     rows, lastQ, lastFY,
