@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612030433';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030433';
+import { fmt, isNum, addDays } from './util.js?v=202612030508';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030508';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -22,7 +22,7 @@ export function yrzCardHTML(stock, y, meta, key) {
 
   const method = !y ? '' : v.na ? `無法估值：${esc(v.reason)}（不顯示淑價／貴價）`
     : v.method === 'PER' ? `本益比法：貴價＝預期 EPS ${px(y.expected.eps)} × ${YRZ.pricePE}；淑價＝貴價 ÷ 1.15⁸${v.why ? `（${esc(v.why)}）` : ''}`
-    : `IRR 法：未來 ${YRZ.years} 年股利＋第 ${YRZ.years} 年 EPS × ${YRZ.termPE} 賣出；貴價＝不折現、淑價＝以 15% 折現${v.why ? `（${esc(v.why)}）` : ''}`;
+    : `IRR 法：未來 ${YRZ.years} 年股利${stock.market === 'US' ? '（扣 30% 股利稅）' : ''}＋第 ${YRZ.years} 年 EPS × ${YRZ.termPE} 賣出；貴價＝不折現、淑價＝以 15% 折現${v.why ? `（${esc(v.why)}）` : ''}`;
 
   return `
     <div class="ycard-head">
@@ -85,7 +85,7 @@ function tableHTML(stock, y) {
   const e = y.expected;
   const exp = `<tr class="exp"><th>預期</th><td class="${cls(e.roe, 0.15, null)}">${pc(e.roe)}</td><td></td>
     <td class="u ${e.profit < 0 ? 'neg' : ''}">${isNum(e.profit) ? (e.profit < 0 ? `(${n0(-e.profit / 1e6)})` : n0(e.profit / 1e6)) : '—'}</td>
-    <td title="${e.payoutDefaulted ? '沒有配息資料，用預設 65%' : `過去配息率（近 3 列「股利 與 股利＋庫藏股」平均的中位數）${pc(e.pastPayout)}%`}">${pc(e.payout)}</td></tr>`;
+    <td title="${e.payoutDefaulted ? '沒有配息資料，用預設 65%' : `過去配息率（近 3 個完整年度「股利 與 股利＋庫藏股」平均的中位數）${pc(e.pastPayout)}%`}">${pc(e.payout)}</td></tr>`;
   const moneyH = stock.currency === 'TWD' ? '常利 百萬' : '常利 $m';
   return `<table class="ytbl"><tr><th>${esc(stock.ticker)}</th><th>ROE%</th><th>盈再%</th><th>${moneyH}</th><th>配息%</th></tr>${body}${exp}</table>`;
 }

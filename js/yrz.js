@@ -1,24 +1,26 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612030433';
+import { isNum, median, mean, addDays } from './util.js?v=202612030508';
 
 // ===== 參數（要調整改這裡） =====
+// 公式依洪瑞泰「盈再表」Excel（盈再表250702，美股／台股工作表 V2:AA20）逐格對照（2026-12-03）
 export const YRZ = {
   years: 8,          // 持有年數
   cheapR: 0.15,      // 淑價＝預期報酬 15%
-  pricePE: 30,       // 本益比法：貴價＝預期 EPS × 30
-  termPE: 14,        // IRR 法：第 8 年賣出價＝第 8 年 EPS × 14（用原站 KO、JPM、2881、2887 校準，原文 12～15 之間）
-  // 選方法：金融股（不含美股證券經紀商）用 IRR 法，其他一律本益比法（依原站 24 檔校準，2026-12-03；只有 KO 例外）
-  payoutDefault: 0.65, // 沒有配息資料時的預期配息率
-  payoutFloor: 0.9,  // 預期配息率不低於過去配息率的 90%
-  payoutCap: 1.0,    // 預期配息率上限 100%
+  pricePE: 30,       // 本益比法：貴價＝預期 EPS × 30（Excel W15＝30×FnPER/12）
+  termPE: 12,        // IRR 法：第 8 年賣出價＝第 8 年 EPS × 12（Excel K10「FnPER」）
+  switchTol: 0.20,   // IRR 法淑貴均價落在本益比法的 ±20% 以內 → 用 IRR 法；超出 → 用本益比法（Excel V20）
+  divTaxUS: 0.30,    // 美股股利預扣稅 30%（Excel 美股 K12；L.P. 37%）。台股不扣。
+  divTaxLP: 0.37,
+  payoutDefault: 0.65, // 算不出預期配息率時用 65%（Excel X13 的 IFERROR）
+  payoutFloor: 0.9,  // 預期配息率不低於近 3 個完整年度配息率最小值的 90%（沒有上限）
   rows: 5,           // 盈再表顯示幾個完整年度
 };
 
 // 常利：普通股股東淨利（美股扣特別股股利；台股用歸屬母公司淨利），再排除一次性損益：
 //   台股：oneTimeGains（只扣業外的一次性收益）
 //   美股：data-us.js 算好的 nonRec（出售業務／資產利益扣掉、重整與減損費用加回，稅前金額直接加減，與原站一致）
-// ROE 的分母用股東權益合計（含特別股，與原站一致）；每股淨值（NAV）只算普通股
+// ROE 的分母、每股淨值（NAV）都用普通股權益（扣掉特別股與少數股權，Excel D 欄＝Total Equity − Minority − Preferred）
 const NI = (q) => (q ? (isNum(q.niCommon) ? q.niCommon : q.netIncome) : null);
 const EQ = (q) => (q ? q.equity : null);
 const EQC = (q) => (q ? (isNum(q.equityCommon) ? q.equityCommon : q.equity) : null);
@@ -48,13 +50,12 @@ export function expectedProfit(last5) {
   return two > 2 * five ? 0.9 * two + 0.1 * five : 0.7 * two + 0.3 * five;
 }
 
-// 預期配息率：(過去配息率 + (1 − 盈再率)) ÷ 2，下限＝過去 × 90%，上限 100%
-export function expectedPayout(pastPayout, reinvest) {
-  if (!isNum(pastPayout)) return { payout: YRZ.payoutDefault, defaulted: true };
-  const pr = isNum(reinvest) ? reinvest : 0;
-  let p = (pastPayout + (1 - pr)) / 2;
-  p = Math.max(p, pastPayout * YRZ.payoutFloor);
-  p = Math.min(p, YRZ.payoutCap);
+// 預期配息率（Excel X13）：max((近 3 個完整年度 (A+B)/2 的中位數 ＋ (1 − t 列盈再率)) ÷ 2, 近 3 個完整年度 B 的最小值 × 90%)
+//   盈再率 < 0 當 0、> 100% 當 100%；沒有上限；算不出來用 65%
+export function expectedPayout(mids, Bs, reinvest) {
+  if (mids.length < 3 || !mids.every(isNum) || !Bs.every(isNum)) return { payout: YRZ.payoutDefault, defaulted: true };
+  const pr = isNum(reinvest) ? Math.min(1, Math.max(0, reinvest)) : 0;
+  const p = Math.max((median(mids) + (1 - pr)) / 2, Math.min(...Bs) * YRZ.payoutFloor);
   return { payout: Math.max(0, p), defaulted: false };
 }
 
@@ -65,23 +66,25 @@ export function perMethod(eps) {
   return { method: 'PER', pricey, cheap: pricey / Math.pow(1 + YRZ.cheapR, YRZ.years) };
 }
 
-// IRR 法：每年 EPS＝ROE×期初淨值、股利＝EPS×配息率、淨值＋＝EPS−股利；第 8 年以 EPS×終值本益比 賣出
-export function irrFlows(nav0, roe, payout) {
+// IRR 法（Excel V2:AA10）：
+//   第 0 年：NAV0＝去年底普通股淨值 ÷ 今天股數，EPS0＝ROE × NAV0
+//   第 1 年：NAV1＝NAV0 ＋ EPS0 − 近 3 個完整年度「股利＋庫藏股」總額中位數 ÷ 股數
+//   第 k 年（k≥2）：NAVk＝NAV(k−1) ＋ EPS(k−1) − EPS(k−2) × 配息率
+//   EPSk＝ROE × NAVk；第 k 年股利＝EPS(k−1) × 配息率 × (1 − 股利稅)
+//   第 8 年另以 EPS8 × 12 賣出；貴價＝現金流不折現的總和，淑價＝以 15% 折現
+export function irrFlows(nav0, roe, payout, paid0, tax = 0) {
   if (!isNum(nav0) || nav0 <= 0 || !isNum(roe) || roe <= 0 || !isNum(payout)) return null;
-  let nav = nav0;
+  const nav = [nav0], eps = [roe * nav0];
+  nav[1] = nav0 + eps[0] - (isNum(paid0) ? paid0 : eps[0] * payout);
+  eps[1] = roe * nav[1];
+  for (let k = 2; k <= YRZ.years; k++) { nav[k] = nav[k - 1] + eps[k - 1] - eps[k - 2] * payout; eps[k] = roe * nav[k]; }
   const divs = [];
-  let eps = 0;
-  for (let t = 1; t <= YRZ.years; t++) {
-    eps = roe * nav;
-    const d = eps * payout;
-    divs.push(d);
-    nav += eps - d;
-  }
-  return { divs, terminal: eps * YRZ.termPE };
+  for (let k = 1; k <= YRZ.years; k++) divs.push(eps[k - 1] * payout * (1 - tax));
+  return { divs, terminal: eps[YRZ.years] * YRZ.termPE };
 }
 const pv = (f, r) => f.divs.reduce((a, d, i) => a + d / Math.pow(1 + r, i + 1), 0) + f.terminal / Math.pow(1 + r, f.divs.length);
-export function irrMethod(nav0, roe, payout) {
-  const f = irrFlows(nav0, roe, payout);
+export function irrMethod(nav0, roe, payout, paid0, tax) {
+  const f = irrFlows(nav0, roe, payout, paid0, tax);
   if (!f) return null;
   return { method: 'IRR', pricey: pv(f, 0), cheap: pv(f, YRZ.cheapR), flows: f };
 }
@@ -94,28 +97,21 @@ function solveIRR(f, price) {
   return (lo + hi) / 2;
 }
 
-// 用 IRR 法的金融股（原站 JPM、AMP、TROW、2881、2887 用 IRR 法）
-// 美股看 SEC 產業代碼：6000–6299，但排除 6211 證券經紀商（原站 MS、GS、BLK 都用本益比法）；保險（63xx，例如 MOH）不算。
-// 注意：6211 的排除是照 7 檔金融股樣本湊出來的規則（2026-12-03），原站看起來不是用 SEC 代碼分類，遇到反例要修改。
-// 台股看產業別有沒有「金融」。
-export function isFinancialYrz(stock) {
-  if (stock.market === 'US') return typeof stock.sic === 'number' && stock.sic >= 6000 && stock.sic <= 6299 && stock.sic !== 6211;
-  return /金融/.test(stock.industry || '');
-}
-
-// 選方法、算預期報酬
-export function valuate({ eps, nav0, roe, payout, price, financial }) {
+// 選方法（Excel V17:V20）：近 5 年底普通股淨值都 > 0 且預期 ROE > 0 才算 IRR 法；
+// IRR 法的淑貴均價落在本益比法的 ±20% 以內 → 用 IRR 法，否則用本益比法
+export function valuate({ eps, nav0, roe, payout, price, paid0, tax, eqOK }) {
   const per = perMethod(eps);
   if (!per) return { na: true, reason: isNum(eps) ? '預期常利 ≤ 0' : '資料不足' };
-  const irr = irrMethod(nav0, roe, payout);
+  const irr = eqOK ? irrMethod(nav0, roe, payout, paid0, tax) : null;
   let v = per, why = '';
   if (irr) {
     const a = (per.pricey + per.cheap) / 2, b = (irr.pricey + irr.cheap) / 2;
-    const diff = Math.abs(b - a) / a;
-    if (financial) { v = irr; why = '金融股用 IRR 法'; }
-    else why = '非金融股用本益比法';
+    const diff = (b - a) / a;
+    const pct = `${diff > 0 ? '高' : '低'} ${Math.round(Math.abs(diff) * 100)}%`;
+    if (Math.abs(diff) <= YRZ.switchTol) { v = irr; why = `IRR 法比本益比法${pct}，在 ±20% 內用 IRR 法`; }
+    else why = `IRR 法比本益比法${pct}，超過 ±20% 改用本益比法`;
     v = { ...v, diff };
-  } else why = isNum(nav0) && nav0 <= 0 ? '淨值為負，IRR 法不適用，用本益比法' : 'IRR 法資料不足，用本益比法';
+  } else why = !eqOK ? '近 5 年淨值有負值，IRR 法不適用，用本益比法' : 'IRR 法資料不足，用本益比法';
   let ret = null;
   if (isNum(price) && price > 0) {
     ret = v.method === 'PER' ? Math.pow(v.pricey / price, 1 / YRZ.years) - 1 : solveIRR(v.flows, price);
@@ -160,7 +156,7 @@ export function buildYrz(stock, opts = {}) {
     const profit = isT ? ttm : yearProfit(fy);
     const endQ = isT ? lastQ : q4(fy);
     const shares = sharesOf(endQ);
-    const eqStart = isT ? (q4(lastFY) || {}).eq : (q4(fy - 1) || {}).eq;
+    const eqStart = isT ? (q4(lastFY) || {}).eqc : (q4(fy - 1) || {}).eqc;
     const roe = isNum(profit) && isNum(eqStart) && eqStart > 0 ? profit / eqStart : null;
     const negEq = isNum(eqStart) && eqStart <= 0;
     // 盈再率：近 4 年（固定資產＋長期投資）增加 ÷ 近 16 季常利
@@ -173,9 +169,8 @@ export function buildYrz(stock, opts = {}) {
       if (p16 > 0) reinvest = (endQ.ltAssets - baseQ.ltAssets) / p16; else reinvestLoss = true;
     }
     // 配息率：A＝今年股利 ÷ 去年常利；B＝(股利＋庫藏股買回) ÷ 去年常利
-    // 表格顯示 B（與原站各年數字一致：ADP、MOH、YUM、BJ、EXEL 逐年相符）；
-    // 預期配息率則用 (A+B)/2 計算（payoutMid，原站的預期配息率用這個才對得上 ADP、MOH、BJ）
-    let payout = null, payoutMid = null;
+    // 表格顯示 B（Excel F 欄）；預期配息率另用 (A+B)/2（Excel V14:X14）；paid＝股利＋庫藏股總額（IRR 法第 1 年用）
+    let payout = null, payoutMid = null, paid = null;
     const prevProfit = isT ? yearProfit(lastFY) : yearProfit(fy - 1);
     const prevShares = sharesOf(isT ? q4(lastFY) : q4(fy - 1)) || shares;
     if (haveDivData && isNum(prevProfit) && prevProfit > 0 && isNum(prevShares)) {
@@ -189,9 +184,9 @@ export function buildYrz(stock, opts = {}) {
       const bbQs = isT ? last4 : [1, 2, 3, 4].map((n) => byKey[`${fy}Q${n}`]);
       const bb = bbQs.every((q) => q) ? bbQs.reduce((a, q) => a + (isNum(q.buyback) ? q.buyback : 0), 0) : 0;
       const B = (dps * prevShares + bb) / prevProfit;
-      payout = B; payoutMid = (A + B) / 2;
+      payout = B; payoutMid = (A + B) / 2; paid = dps * prevShares + bb;
     }
-    return { label: isT ? `${fy}t` : String(fy), fy, isT, profit, roe, negEq, reinvest, reinvestLoss, payout, payoutMid, shares, endQ };
+    return { label: isT ? `${fy}t` : String(fy), fy, isT, profit, roe, negEq, reinvest, reinvestLoss, payout, payoutMid, paid, shares, endQ };
   };
 
   const rows = [];
@@ -202,18 +197,26 @@ export function buildYrz(stock, opts = {}) {
   // 預期列
   const last5 = [lastFY - 3, lastFY - 2, lastFY - 1, lastFY].map(yearProfit).concat([ttm]);
   const expProfit = expectedProfit(last5);
-  const eqLastFY = (q4(lastFY) || {}).eq;
-  const expRoe = isNum(expProfit) && isNum(eqLastFY) && eqLastFY > 0 ? expProfit / eqLastFY : null;
-  const expEps = isNum(expProfit) && isNum(lastShares) && lastShares > 0 ? expProfit / lastShares : null;
-  const past = median(rows.slice(-3).map((r) => r.payoutMid));
-  const prRow = [...rows].reverse().find((r) => isNum(r.reinvest));
-  const { payout: expPayout, defaulted } = expectedPayout(past, prRow ? prRow.reinvest : null);
   const eqcLastFY = (q4(lastFY) || {}).eqc;
+  const expRoe = isNum(expProfit) && isNum(eqcLastFY) && eqcLastFY > 0 ? expProfit / eqcLastFY : null;
+  const expEps = isNum(expProfit) && isNum(lastShares) && lastShares > 0 ? expProfit / lastShares : null;
+  // 預期配息率：只看近 3 個完整年度（不含 t 列）；盈再率用 t 列（沒有就用最近一個有值的）
+  const full3 = rows.filter((r) => !r.isT).slice(-3);
+  const past = median(full3.map((r) => r.payoutMid));
+  const prRow = [...rows].reverse().find((r) => isNum(r.reinvest));
+  const { payout: expPayout, defaulted } = expectedPayout(full3.map((r) => r.payoutMid), full3.map((r) => r.payout), prRow ? prRow.reinvest : null);
   const nav0 = isNum(eqcLastFY) && isNum(lastShares) && lastShares > 0 ? eqcLastFY / lastShares : null;
   const nav = isNum(lastQ.eqc) && isNum(lastShares) && lastShares > 0 ? lastQ.eqc / lastShares : null;
+  // IRR 法第 1 年扣掉的「股利＋庫藏股」：近 3 個完整年度總額的中位數 ÷ 今天股數
+  const paids = full3.map((r) => r.paid).filter(isNum);
+  const paid0 = paids.length && isNum(lastShares) && lastShares > 0 ? median(paids) / lastShares : null;
+  // 近 5 年底普通股淨值都要 > 0 才能用 IRR 法
+  const eq5 = [0, 1, 2, 3, 4].map((k) => (q4(lastFY - k) || {}).eqc).filter(isNum);
+  const eqOK = eq5.length > 0 && isNum(eqcLastFY) && eq5.every((e) => e > 0);
+  const tax = stock.market === 'US' ? (/\bL\.P\./i.test(stock.name || '') ? YRZ.divTaxLP : YRZ.divTaxUS) : 0;
 
   const price = opts.price !== undefined ? opts.price : stock.price;
-  const val = valuate({ eps: expEps, nav0, roe: expRoe, payout: expPayout, price, financial: isFinancialYrz(stock) });
+  const val = valuate({ eps: expEps, nav0, roe: expRoe, payout: expPayout, price, paid0, tax, eqOK });
 
   return {
     rows, lastQ, lastFY,
