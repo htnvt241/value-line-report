@@ -39,12 +39,14 @@ let current = null;
 // 超過 4 小時（最多 30 天）：先用小查詢問資料來源「最後一季之後有沒有新財報／新股利」；
 //   沒有 → 沿用快取的財報、只補抓股價；有 → 整包重抓。超過 30 天一律重抓。
 const CACHE_HOURS = 4, CACHE_MAX_DAYS = 30;
-const cacheKey = (mk, id) => `v13:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
+// 程式修正資料處理時改版本號，讓舊快取失效；台股、美股分開（只改美股時，台股不必重抓、不耗 FinMind 額度）
+const CACHE_VER = { TW: 'v13', US: 'v14' };
+const cacheKey = (mk, id) => `${CACHE_VER[mk]}:${mk}:${id}`;
 const readCache = (mk, id) => idb.get('stocks', cacheKey(mk, id));
 const saveCache = (mk, id, o) => idb.put('stocks', cacheKey(mk, id), o);
 const dropCache = (mk, id) => idb.del('stocks', cacheKey(mk, id));
 // 舊版本號的快取：清掉，騰出空間
-idb.keys('stocks').then((ks) => (ks || []).filter((k) => !String(k).startsWith('v13:')).forEach((k) => idb.del('stocks', k)));
+idb.keys('stocks').then((ks) => (ks || []).filter((k) => !Object.entries(CACHE_VER).some(([mk, v]) => String(k).startsWith(`${v}:${mk}:`))).forEach((k) => idb.del('stocks', k)));
 // 舊版存在 localStorage 的快取：清掉，騰出空間
 try { Object.keys(localStorage).filter((k) => k.startsWith('rpt')).forEach((k) => localStorage.removeItem(k)); } catch {}
 
