@@ -1,8 +1,6 @@
-# 大盤盈再表溫度計：分批建歷史資料（data/thermo/），並重算 data/thermo-index.json
+# 大盤盈再表溫度計：手動重算 data/thermo-index.json（平常由 tw-alerts 每次執行後順便彙總；填 budget 才會在這裡建檔）
 name: tw-thermo
 on:
-  schedule:
-    - cron: '50 1-22/3 * * *'
   workflow_dispatch:
     inputs:
       budget:

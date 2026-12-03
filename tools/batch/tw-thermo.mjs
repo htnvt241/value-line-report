@@ -1,5 +1,5 @@
 // 大盤盈再表溫度計（GitHub Actions 分批跑）
-// (A) 建檔：候選池＝目前市值前 POOL 名（上市＋上櫃普通股），逐檔用網站同一套盈再表算出「每一季」的淑價、貴價
+// (A) 建檔（預設不做，由 tw-alerts.mjs 建；設 BUDGET 才在這裡建）：候選池＝目前市值前 POOL 名（上市＋上櫃普通股），逐檔用網站同一套盈再表算出「每一季」的淑價、貴價
 //     （和個股圖的歷史線相同：財報公布後才更新），再存週收盤價與每季股數 → data/thermo/代號.json
 // (B) 彙總：每週取「當時」市值前 TOP 名，算溫度、低於淑價／高於貴價比例、大盤預期報酬 → data/thermo-index.json
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ const { historySteps } = await import(path.join(ROOT, 'js/yrz.js'));
 const POOL = +(process.env.POOL || 500);
 const TOP = +(process.env.TOP || 300);
 const TOKEN = process.env.FINMIND_TOKEN || '';
-const BUDGET = +(process.env.BUDGET || '') || (TOKEN ? 25 : 10);
+const BUDGET = +(process.env.BUDGET || 0); // 平常建檔由 tw-alerts.mjs 順便做（共用同一份財報）；這裡預設只彙總
 const MAX_MINUTES = +(process.env.MAX_MINUTES || 20);
 const REBUILD_DAYS = 35; // 一檔建好後多久重建一次（新財報進來才有新的一季）
 const START = '2013-01-01';

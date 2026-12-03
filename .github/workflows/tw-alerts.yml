@@ -27,6 +27,12 @@ jobs:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
           BUDGET: ${{ github.event.inputs.budget }}
         run: node tools/batch/tw-alerts.mjs
+      - name: 大盤溫度計彙總
+        if: always()
+        continue-on-error: true
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: node tools/batch/tw-thermo.mjs
       - name: Telegram 通知
         if: always()
         continue-on-error: true

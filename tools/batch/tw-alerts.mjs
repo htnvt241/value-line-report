@@ -13,10 +13,10 @@ console.warn = (...a) => { if (String(a[0]).includes('IndexedDB')) return; warn(
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const { loadTW } = await import(path.join(ROOT, 'js/data-tw.js'));
 const { attachTwUnusual } = await import(path.join(ROOT, 'js/twxbrl.js'));
-const { buildYrz, YRZ } = await import(path.join(ROOT, 'js/yrz.js'));
+const { buildYrz, YRZ, historySteps } = await import(path.join(ROOT, 'js/yrz.js'));
 
 const TOP = +(process.env.TOP || 200);          // 到價清單看市值前幾名
-const UNIVERSE = +(process.env.UNIVERSE || 300); // 財報資料先準備到前幾名（之後的大盤溫度計用）
+const UNIVERSE = +(process.env.UNIVERSE || 500); // 財報資料準備到前幾名（大盤溫度計的候選池）
 const TOKEN = process.env.FINMIND_TOKEN || '';
 const BUDGET = +(process.env.BUDGET || '') || (TOKEN ? 40 : 20);
 const MAX_MINUTES = +(process.env.MAX_MINUTES || 20); // 超過這個時間就不再開始算新的一檔（避免一次跑太久） // 這次最多更新幾檔財報
@@ -125,6 +125,28 @@ const todo = uni.filter((x) => !fund[x.id] || age(fund[x.id].updated) >= STALE_D
   .map((x) => ({ x, tier: x.rank <= TOP ? 0 : 1, age: age(fund[x.id] && fund[x.id].updated) }))
   .sort((a, b) => a.tier - b.tier || (b.age === a.age ? 0 : b.age > a.age ? 1 : -1))
   .map((o) => o.x);
+// 大盤溫度計用：每季淑貴價（和個股圖歷史線相同）、每季股數、週收盤 → data/thermo/代號.json（同一份財報，不必再抓 FinMind）
+const TSTART = '2013-01-01';
+function weeklyOf(daily) {
+  const out = [];
+  for (const [d, c] of daily) {
+    if (d < TSTART) continue;
+    const wk = Math.floor((Date.parse(d + 'T00:00:00Z') / 86400000 + 3) / 7);
+    if (out.length && out[out.length - 1][2] === wk) out[out.length - 1] = [d, c, wk]; else out.push([d, c, wk]);
+  }
+  return out.map(([d, c]) => [d, +(+c).toFixed(2)]);
+}
+function writeThermo(x, st) {
+  try {
+    const steps = historySteps(st, TSTART).filter((s) => s.cheap && s.pricey)
+      .map((s) => [s.from, +s.cheap.toFixed(2), +s.pricey.toFixed(2), s.method === 'IRR' ? 1 : 0]);
+    const shares = st.quarters.filter((q) => q.shares > 0).map((q) => [q.end, Math.round(q.shares)]);
+    const xbrlFrom = st.twUnusual ? Math.min(...Object.keys(st.twUnusual).map((k) => +k.slice(0, 4))) : null;
+    const dir = path.join(ROOT, 'data/thermo');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${x.id}.json`), JSON.stringify({ id: x.id, name: x.name, ind: st.industry || '', upd: today, xbrlFrom, steps, shares, w: weeklyOf(st.daily) }));
+  } catch (e) { console.log(`${x.id} 溫度計資料失敗：${e.message}`); }
+}
 let done = 0, failed = [];
 const t0 = Date.now();
 const saveFund = () => { fs.mkdirSync(path.dirname(FUND), { recursive: true }); fs.writeFileSync(FUND, JSON.stringify(fund)); };
@@ -133,7 +155,7 @@ for (const x of todo.slice(0, BUDGET)) {
   const ts = Date.now();
   try {
     const stock = await loadTW(x.id, TOKEN);
-    await attachTwUnusual(stock, 120000, true);
+    await attachTwUnusual(stock, 180000, true, 7); // 7 份年報＝14 年（溫度計的歷史淑貴價也要用）
     const y = buildYrz(stock, { price: x.close });
     const rec = { name: x.name, ...summarize(stock, y), xbrl: !!stock.twUnusual };
     // 觀測站 XBRL 偶爾逾時：非金融股沒抓到就下次再試（最多 3 次），不要等 7 天
@@ -143,6 +165,7 @@ for (const x of todo.slice(0, BUDGET)) {
     }
     fund[x.id] = rec;
     done++;
+    writeThermo(x, stock);
     console.log(`${x.rank}. ${x.id} ${x.name}：${rec.na ? 'NA' : `${rec.method} 淑 ${rec.cheap.toFixed(1)}／貴 ${rec.pricey.toFixed(1)}`}${rec.xbrl ? '' : '（XBRL 沒抓到，用近似法）'}　${Math.round((Date.now() - ts) / 1000)} 秒`);
   } catch (e) {
     failed.push(`${x.id} ${e.message}`);
