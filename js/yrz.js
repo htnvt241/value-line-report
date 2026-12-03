@@ -8,7 +8,7 @@ export const YRZ = {
   cheapR: 0.15,      // 淑價＝預期報酬 15%
   pricePE: 30,       // 本益比法：貴價＝預期 EPS × 30
   termPE: 14,        // IRR 法：第 8 年賣出價＝第 8 年 EPS × 14（用原站 KO、JPM、2881、2887 校準，原文 12～15 之間）
-  switchTol: 0.20,   // IRR 法與本益比法的淑貴均價差超過 20% → 用本益比法；20% 以內取較高的一個；金融股一律用 IRR 法（依原站 10 檔校準，2026-12-03）
+  // 選方法：金融股用 IRR 法，其他一律本益比法（依原站 17 檔校準，2026-12-03；只有 KO 例外，原站用 IRR 法，但兩法只差 1%）
   payoutDefault: 0.65, // 沒有配息資料時的預期配息率
   payoutFloor: 0.9,  // 預期配息率不低於過去配息率的 90%
   payoutCap: 1.0,    // 預期配息率上限 100%
@@ -111,9 +111,7 @@ export function valuate({ eps, nav0, roe, payout, price, financial }) {
     const a = (per.pricey + per.cheap) / 2, b = (irr.pricey + irr.cheap) / 2;
     const diff = Math.abs(b - a) / a;
     if (financial) { v = irr; why = '金融股用 IRR 法'; }
-    else if (diff > YRZ.switchTol) why = `IRR 法與本益比法差 ${Math.round(diff * 100)}%，改用本益比法`;
-    else if (b > a) { v = irr; why = `兩法差 ${Math.round(diff * 100)}%，取較高的 IRR 法`; }
-    else why = `兩法差 ${Math.round(diff * 100)}%，取較高的本益比法`;
+    else why = '非金融股用本益比法';
     v = { ...v, diff };
   } else why = isNum(nav0) && nav0 <= 0 ? '淨值為負，IRR 法不適用，用本益比法' : 'IRR 法資料不足，用本益比法';
   let ret = null;
