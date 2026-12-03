@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612030820';
+import { isNum, median, mean, addDays } from './util.js?v=202612030840';
 
 // ===== 參數（要調整改這裡） =====
 // 公式依洪瑞泰「盈再表」Excel（盈再表250702，美股／台股工作表 V2:AA20）逐格對照（2026-12-03）
@@ -18,7 +18,7 @@ export const YRZ = {
 };
 
 // 常利：普通股股東淨利（美股扣特別股股利；台股用歸屬母公司淨利），再排除一次性損益：
-//   台股：oneTimeGains（只扣業外的一次性收益）
+//   台股：twxbrl.js 的異常利益（依 Excel，稅前金額正負都扣）；取不到時用 oneTimeGains（只扣業外的一次性收益）
 //   美股：data-us.js 算好的 nonRec（出售業務／資產利益扣掉、重整與減損費用加回，稅前金額直接加減，與原站一致）
 // ROE 的分母、每股淨值（NAV）都用普通股權益（扣掉特別股與少數股權，Excel D 欄＝Total Equity − Minority − Preferred）
 const NI = (q) => (q ? (isNum(q.niCommon) ? q.niCommon : q.netIncome) : null);
@@ -123,7 +123,8 @@ export function valuate({ eps, nav0, roe, payout, price, paid0, tax, eqOK }) {
 // quarters：依時間排序的季資料（netIncome、equity、shares、ltAssets、buyback）
 // opts.cutoff：只用這一季（含）以前的資料（畫歷史線用）
 export function buildYrz(stock, opts = {}) {
-  const gains = stock.market === 'TW' ? oneTimeGains(stock.quarters)
+  // 台股：有觀測站 XBRL 的異常利益（twxbrl.js）就用它，沒有才用近似法
+  const gains = stock.market === 'TW' ? (stock.twUnusual || oneTimeGains(stock.quarters))
     : Object.fromEntries(stock.quarters.filter((q) => isNum(q.nonRec) && q.nonRec !== 0).map((q) => [q.key, q.nonRec]));
   let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q) - (gains[q.key] || 0), oneTime: gains[q.key] || 0, eq: EQ(q), eqc: EQC(q) }));
   if (opts.cutoff) Q = Q.filter((q) => q.key <= opts.cutoff);

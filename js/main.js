@@ -1,16 +1,17 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612030820';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612030820';
-import { buildYrz, historySteps } from './yrz.js?v=202612030820';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612030820';
-import { loadProfile, profileHTML } from './profile.js?v=202612030820';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612030820';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612030820';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612030820';
-import { score } from './scoring.js?v=202612030820';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612030820';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612030820';
-import { attachSuggest } from './suggest.js?v=202612030820';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612030820';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612030840';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612030840';
+import { buildYrz, historySteps } from './yrz.js?v=202612030840';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612030840';
+import { loadProfile, profileHTML } from './profile.js?v=202612030840';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612030840';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612030840';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612030840';
+import { score } from './scoring.js?v=202612030840';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612030840';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612030840';
+import { attachTwUnusual } from './twxbrl.js?v=202612030840';
+import { attachSuggest } from './suggest.js?v=202612030840';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612030840';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -54,13 +55,17 @@ async function cachedLoad(mk, id, loader, force) {
   const now = Date.now();
   if (!force && o && o.d) {
     const age = now - o.t;
-    if (now - (o.c || o.t) < CACHE_HOURS * 3600000) return { d: o.d, meta: { fetched: o.t, checked: o.c || o.t, how: 'cache' } };
+    if (now - (o.c || o.t) < CACHE_HOURS * 3600000) {
+      if (mk === 'TW' && o.d.twUnusualKey === undefined) { await attachTwUnusual(o.d); await saveCache(mk, id, o); }
+      return { d: o.d, meta: { fetched: o.t, checked: o.c || o.t, how: 'cache' } };
+    }
     if (age < CACHE_MAX_DAYS * 86400000) {
       try {
         const token = store('finmindToken');
         const fresh = mk === 'TW' ? await probeTW(o.d, token) : await probeUS(o.d);
         if (fresh) {
           if (mk === 'TW') await refreshTWPrice(o.d, token); else await refreshUSPrice(o.d);
+          if (mk === 'TW') await attachTwUnusual(o.d);
           await saveCache(mk, id, { t: o.t, c: now, d: o.d });
           return { d: o.d, meta: { fetched: o.t, checked: now, how: 'probe' } };
         }
@@ -68,6 +73,7 @@ async function cachedLoad(mk, id, loader, force) {
     }
   }
   const d = await loader();
+  if (mk === 'TW') await attachTwUnusual(d);
   await saveCache(mk, id, { t: now, c: now, d });
   return { d, meta: { fetched: now, checked: now, how: 'full' } };
 }
