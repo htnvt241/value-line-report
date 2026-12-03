@@ -1,17 +1,18 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612030840';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612030840';
-import { buildYrz, historySteps } from './yrz.js?v=202612030840';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612030840';
-import { loadProfile, profileHTML } from './profile.js?v=202612030840';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612030840';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612030840';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612030840';
-import { score } from './scoring.js?v=202612030840';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612030840';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612030840';
-import { attachTwUnusual } from './twxbrl.js?v=202612030840';
-import { attachSuggest } from './suggest.js?v=202612030840';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612030840';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612031032';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612031032';
+import { buildYrz, historySteps } from './yrz.js?v=202612031032';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612031032';
+import { loadProfile, profileHTML } from './profile.js?v=202612031032';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612031032';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612031032';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612031032';
+import { score } from './scoring.js?v=202612031032';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612031032';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612031032';
+import { renderAlerts } from './alerts-view.js?v=202612031032';
+import { attachTwUnusual } from './twxbrl.js?v=202612031032';
+import { attachSuggest } from './suggest.js?v=202612031032';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612031032';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -205,9 +206,27 @@ async function arrangeList(list) {
 }
 const selHTML = (id, opts, cur) => `<select id="${id}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
 
+// 盈再表頁的兩個分頁：查詢紀錄（list）／台股到價清單（alerts），記在網址 ?p=alerts
+let yPanel = new URL(location).searchParams.get('p') === 'alerts' ? 'alerts' : 'list';
+const panelBar = () => `<nav class="ypanel no-print"><button type="button" data-ypanel="list" class="${yPanel === 'list' ? 'on' : ''}">查詢紀錄</button><button type="button" data-ypanel="alerts" class="${yPanel === 'alerts' ? 'on' : ''}">台股到價清單</button></nav>`;
+function bindPanelBar() {
+  $('#out').querySelectorAll('[data-ypanel]').forEach((b) => b.addEventListener('click', () => {
+    yPanel = b.dataset.ypanel;
+    const u = new URL(location); if (yPanel === 'alerts') u.searchParams.set('p', 'alerts'); else u.searchParams.delete('p'); history.replaceState(null, '', u);
+    renderList(1);
+  }));
+}
+
 async function renderList(page) {
   if (page) yPage = page;
   const gen = ++queueGen;
+  if (yPanel === 'alerts') {
+    document.title = '台股到價清單｜盈再表';
+    $('#out').innerHTML = panelBar() + '<div class="alerts-slot"></div>';
+    bindPanelBar();
+    renderAlerts($('#out .alerts-slot'), (id) => { yPanel = 'list'; const u = new URL(location); u.searchParams.delete('p'); history.replaceState(null, '', u); $('#ticker').value = id; run(id); });
+    return;
+  }
   const all = await getList();
   if (gen !== queueGen || view !== 'yrz') return;
   const { items: list, zones } = await arrangeList(all);
@@ -217,17 +236,19 @@ async function renderList(page) {
   const items = list.slice((yPage - 1) * LIST.perPage, yPage * LIST.perPage);
   document.title = items.length ? `${items[0].name} ${items[0].id}｜盈再表` : '盈再表';
   if (!all.length) {
-    $('#out').innerHTML = `<div class="intro"><p>還沒有查詢紀錄。在上方輸入股票代號後，會依查詢先後往下排列（新查的在最上面），每頁 ${LIST.perPage} 檔、最多 ${LIST.pages} 頁；超過時自動刪除最早查的那一檔。</p></div>`;
+    $('#out').innerHTML = panelBar() + `<div class="intro"><p>還沒有查詢紀錄。在上方輸入股票代號後，會依查詢先後往下排列（新查的在最上面），每頁 ${LIST.perPage} 檔、最多 ${LIST.pages} 頁；超過時自動刪除最早查的那一檔。</p></div>`;
+    bindPanelBar();
     return;
   }
   const cnt = zones ? { cheap: 0, pricey: 0 } : null;
   if (zones) zones.forEach((x) => { const z = zoneOf(x.e); if (z in cnt) cnt[z]++; });
   const shownNote = list.length !== all.length ? `｜符合條件 ${list.length} 檔` : '';
-  $('#out').innerHTML = `<div class="ylist-head no-print">查詢紀錄 ${all.length} 檔${shownNote}｜每頁 ${LIST.perPage} 檔、最多 ${LIST.pages} 頁（共 ${LIST.perPage * LIST.pages} 檔），超過時自動刪除最早查的
+  $('#out').innerHTML = panelBar() + `<div class="ylist-head no-print">查詢紀錄 ${all.length} 檔${shownNote}｜每頁 ${LIST.perPage} 檔、最多 ${LIST.pages} 頁（共 ${LIST.perPage * LIST.pages} 檔），超過時自動刪除最早查的
     <span class="ysort">排序 ${selHTML('ySort', SORTS, store('ySort') || 'recent')} 篩選 ${selHTML('yFilter', FILTERS, store('yFilter') || 'all')}${cnt ? `<span class="muted">（低於淑價 ${cnt.cheap} 檔、高於貴價 ${cnt.pricey} 檔；排序依暫存資料）</span>` : ''}</span>${pagerHTML(pages)}</div>
     ${list.length ? '' : '<div class="intro"><p>沒有符合篩選條件的股票。</p></div>'}
     <div class="ylist">${items.map((it) => `<section class="report ycard" data-key="${escH(it.key)}"><div class="ycard-head"><h2><span class="tk">${escH(it.id)}</span> ${escH(it.name)}</h2><span class="sub">讀取中…</span></div></section>`).join('')}</div>
     ${pagerHTML(pages)}${yrzNotesHTML()}`;
+  bindPanelBar();
   $('#out').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => { renderList(+b.dataset.page); window.scrollTo(0, 0); }));
   ['ySort', 'yFilter'].forEach((id) => { const el = $('#' + id); if (el) el.addEventListener('change', () => { store(id, el.value); renderList(1); }); });
   // 1) 先用暫存資料全部畫出來

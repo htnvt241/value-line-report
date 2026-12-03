@@ -8,8 +8,6 @@ on:
       budget:
         description: '這次最多更新幾檔財報（空白＝預設）'
         required: false
-  push:
-    branches: [tw-alerts-test]
 concurrency: { group: tw-alerts, cancel-in-progress: false }
 permissions:
   contents: write

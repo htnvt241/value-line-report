@@ -55,14 +55,14 @@ async function universe() {
     const id = b['公司代號'];
     const p = twClose[id], shares = num(b['已發行普通股數或TDR原股發行股數']);
     if (!common(id) || !p || !p.close || !shares) continue;
-    list.push({ id, name: b['公司簡稱'], market: '上市', close: p.close, date: p.date, shares, listed: ymd(b['上市日期']) });
+    list.push({ id, name: String(b['公司簡稱'] || '').replace(/\*$/, ''), market: '上市', close: p.close, date: p.date, shares, listed: ymd(b['上市日期']) });
   }
   const otcClose = Object.fromEntries(otcDay.map((x) => [x.SecuritiesCompanyCode, { close: num(x.Close), date: rocDate(x.Date) }]));
   for (const b of otcBasic) {
     const id = b.SecuritiesCompanyCode;
     const p = otcClose[id], shares = num(b.IssueShares);
     if (!common(id) || !p || !p.close || !shares) continue;
-    list.push({ id, name: b.CompanyAbbreviation, market: '上櫃', close: p.close, date: p.date, shares, listed: ymd(b.DateOfListing) });
+    list.push({ id, name: String(b.CompanyAbbreviation || '').replace(/\*$/, ''), market: '上櫃', close: p.close, date: p.date, shares, listed: ymd(b.DateOfListing) });
   }
   for (const x of list) x.mcap = x.close * x.shares;
   list.sort((a, b) => b.mcap - a.mcap);
