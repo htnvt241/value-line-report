@@ -3,7 +3,7 @@
 // ＋ 財經新聞標題比對（Google News，失敗時 Bing News）近 90 天。
 // 不評分，只把命中的事件依「子項目＋30 天內」合併後列出。
 // 關鍵字規則都在下面的 RULES 區，日後要調整只改這裡。
-import { CONFIG } from './config.js?v=202612030615';
+import { CONFIG } from './config.js?v=202612030629';
 
 export const GOV = {
   OFFICIAL_DAYS: 365,  // 官方公告往回看幾天
