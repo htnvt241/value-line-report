@@ -1,11 +1,11 @@
 {
- "generatedAt": "2026-12-03T10:27:49.932Z",
+ "generatedAt": "2026-12-03T10:40:21.347Z",
  "priceDate": {
   "上市": "2026-12-02",
   "上櫃": "2026-12-03"
  },
  "top": 200,
- "covered": 25,
+ "covered": 49,
  "rule": {
   "minRet": 0.15,
   "maxReinvest": 0.8,
@@ -13,7 +13,26 @@
   "minProfit": 500000000,
   "minListedDays": 730
  },
- "buy": [],
+ "buy": [
+  {
+   "id": "2603",
+   "name": "長榮",
+   "market": "上市",
+   "rank": 34,
+   "mcap": 5543,
+   "close": 256,
+   "cheap": 313.36,
+   "pricey": 870.48,
+   "method": "IRR",
+   "ret": 0.1836,
+   "reinvest": 0.696,
+   "payMin": 0.443,
+   "profitT": 78766,
+   "roe": 0.133,
+   "lastQ": "2026Q3",
+   "industry": "航運業"
+  }
+ ],
  "sell": [
   {
    "id": "3443",
@@ -30,6 +49,24 @@
    "payMin": 0.517,
    "profitT": 6593,
    "roe": 0.365,
+   "lastQ": "2026Q3",
+   "industry": "半導體業"
+  },
+  {
+   "id": "6223",
+   "name": "旺矽",
+   "market": "上櫃",
+   "rank": 41,
+   "mcap": 4958,
+   "close": 5060,
+   "cheap": 361.61,
+   "pricey": 1106.17,
+   "method": "PER",
+   "ret": -0.1731,
+   "reinvest": 0.922,
+   "payMin": 0.565,
+   "profitT": 5330,
+   "roe": 0.248,
    "lastQ": "2026Q3",
    "industry": "半導體業"
   },
@@ -52,6 +89,42 @@
    "industry": "電子零組件業"
   },
   {
+   "id": "5274",
+   "name": "信驊",
+   "market": "上櫃",
+   "rank": 43,
+   "mcap": 4792,
+   "close": 11525,
+   "cheap": 1146.43,
+   "pricey": 3506.95,
+   "method": "PER",
+   "ret": -0.1382,
+   "reinvest": 0.09,
+   "payMin": 0.749,
+   "profitT": 6383,
+   "roe": 0.642,
+   "lastQ": "2026Q3",
+   "industry": "半導體業"
+  },
+  {
+   "id": "8046",
+   "name": "南電",
+   "market": "上市",
+   "rank": 45,
+   "mcap": 4736,
+   "close": 733,
+   "cheap": 74.35,
+   "pricey": 227.44,
+   "method": "PER",
+   "ret": -0.1361,
+   "reinvest": -0.288,
+   "payMin": null,
+   "profitT": 7666,
+   "roe": 0.106,
+   "lastQ": "2026Q3",
+   "industry": "電子零組件業"
+  },
+  {
    "id": "2454",
    "name": "聯發科",
    "market": "上市",
@@ -68,6 +141,24 @@
    "roe": 0.249,
    "lastQ": "2026Q3",
    "industry": "半導體業"
+  },
+  {
+   "id": "6446",
+   "name": "藥華藥",
+   "market": "上市",
+   "rank": 40,
+   "mcap": 5217,
+   "close": 1235,
+   "cheap": 195.02,
+   "pricey": 522.53,
+   "method": "IRR",
+   "ret": -0.1093,
+   "reinvest": 0.499,
+   "payMin": null,
+   "profitT": 9087,
+   "roe": 0.208,
+   "lastQ": "2026Q3",
+   "industry": "生技醫療業"
   },
   {
    "id": "3037",
@@ -124,6 +215,24 @@
    "industry": "電子零組件業"
   },
   {
+   "id": "4958",
+   "name": "臻鼎-KY",
+   "market": "上市",
+   "rank": 46,
+   "mcap": 4633,
+   "close": 408,
+   "cheap": 70.76,
+   "pricey": 216.45,
+   "method": "PER",
+   "ret": -0.0762,
+   "reinvest": 2.469,
+   "payMin": 0.419,
+   "profitT": 10394,
+   "roe": 0.066,
+   "lastQ": "2026Q3",
+   "industry": "電子零組件業"
+  },
+  {
    "id": "3711",
    "name": "日月光投控",
    "market": "上市",
@@ -140,6 +249,42 @@
    "roe": 0.151,
    "lastQ": "2026Q3",
    "industry": "半導體業"
+  },
+  {
+   "id": "2395",
+   "name": "研華",
+   "market": "上市",
+   "rank": 37,
+   "mcap": 5319,
+   "close": 612,
+   "cheap": 157.39,
+   "pricey": 410.15,
+   "method": "IRR",
+   "ret": -0.0539,
+   "reinvest": 0.255,
+   "payMin": 0.733,
+   "profitT": 16561,
+   "roe": 0.228,
+   "lastQ": "2026Q3",
+   "industry": "電腦及週邊設備業"
+  },
+  {
+   "id": "2360",
+   "name": "致茂",
+   "market": "上市",
+   "rank": 38,
+   "mcap": 5316,
+   "close": 1250,
+   "cheap": 265.18,
+   "pricey": 811.2,
+   "method": "PER",
+   "ret": -0.0526,
+   "reinvest": 0.209,
+   "payMin": 0.726,
+   "profitT": 16632,
+   "roe": 0.36,
+   "lastQ": "2026Q3",
+   "industry": "其他電子業"
   },
   {
    "id": "3017",
@@ -176,6 +321,78 @@
    "roe": 0.252,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
+  },
+  {
+   "id": "2059",
+   "name": "川湖",
+   "market": "上市",
+   "rank": 27,
+   "mcap": 6828,
+   "close": 7165,
+   "cheap": 1702.19,
+   "pricey": 5207.03,
+   "method": "PER",
+   "ret": -0.0391,
+   "reinvest": 0.034,
+   "payMin": 0.477,
+   "profitT": 25656,
+   "roe": 0.59,
+   "lastQ": "2026Q3",
+   "industry": "電子零組件業"
+  },
+  {
+   "id": "2368",
+   "name": "金像電",
+   "market": "上市",
+   "rank": 42,
+   "mcap": 4887,
+   "close": 921,
+   "cheap": 237.63,
+   "pricey": 726.9,
+   "method": "PER",
+   "ret": -0.0291,
+   "reinvest": 0.57,
+   "payMin": 0.382,
+   "profitT": 17508,
+   "roe": 0.38,
+   "lastQ": "2026Q3",
+   "industry": "電子零組件業"
+  },
+  {
+   "id": "2301",
+   "name": "光寶科",
+   "market": "上市",
+   "rank": 44,
+   "mcap": 4768,
+   "close": 209.5,
+   "cheap": 73.32,
+   "pricey": 190.37,
+   "method": "IRR",
+   "ret": -0.0133,
+   "reinvest": 0.437,
+   "payMin": 0.803,
+   "profitT": 21658,
+   "roe": 0.185,
+   "lastQ": "2026Q3",
+   "industry": "電腦及週邊設備業"
+  },
+  {
+   "id": "3008",
+   "name": "大立光",
+   "market": "上市",
+   "rank": 32,
+   "mcap": 5762,
+   "close": 4405,
+   "cheap": 1505.46,
+   "pricey": 4005.71,
+   "method": "IRR",
+   "ret": -0.013,
+   "reinvest": 0.315,
+   "payMin": 0.432,
+   "profitT": 22459,
+   "roe": 0.116,
+   "lastQ": "2026Q3",
+   "industry": "光電業"
   },
   {
    "id": "2330",
@@ -217,7 +434,7 @@
  "near": [
   {
    "id": "2327",
-   "name": "國巨*",
+   "name": "國巨",
    "market": "上市",
    "rank": 23,
    "mcap": 7716,
@@ -238,31 +455,6 @@
   }
  ],
  "pending": [
-  "2884",
-  "2059",
-  "7769",
-  "2357",
-  "2880",
-  "2890",
-  "3008",
-  "3231",
-  "2603",
-  "2892",
-  "2344",
-  "2395",
-  "2360",
-  "2883",
-  "6446",
-  "6223",
-  "2368",
-  "5274",
-  "2301",
-  "8046",
-  "4958",
-  "3045",
-  "1216",
-  "5880",
-  "8299",
   "1301",
   "1326",
   "2379",
@@ -414,5 +606,11 @@
   "6949",
   "3131"
  ],
- "na": []
+ "na": [
+  {
+   "id": "7769",
+   "name": "鴻勁",
+   "reason": "資料不足"
+  }
+ ]
 }
