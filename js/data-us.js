@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612030508';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030508';
+import { CONFIG } from './config.js?v=202612030614';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030614';
 
 async function getJSON(path) {
   if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
@@ -39,10 +39,13 @@ const INST = {
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'Cash'],
   ltDebt: ['LongTermDebtNoncurrent', 'LongTermDebt', 'LongTermDebtAndCapitalLeaseObligations'],
   sharesOut: ['CommonStockSharesOutstanding'],
-  // 盈再表用：固定資產＋長期投資
+  // 盈再表用：固定資產＋長期投資＋營業租賃使用權資產
+  // 洪瑞泰 Excel 用 MarketWatch（FactSet）的 Net PP&E ＋ Total Investments and Advances；FactSet 的 PP&E 含營業租賃使用權資產。
+  // 'Investments' 放最後：只有沒申報其他長期投資科目的期間才用（例如 TROW 的投資組合）
   ppe: ['PropertyPlantAndEquipmentNet', 'PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization'],
   pref: ['PreferredStockValue', 'PreferredStockValueOutstanding', 'PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount'],
-  ltInv: ['LongTermInvestments', 'MarketableSecuritiesNoncurrent', 'AvailableForSaleSecuritiesDebtSecuritiesNoncurrent', 'EquityMethodInvestments'],
+  ltInv: ['LongTermInvestments', 'MarketableSecuritiesNoncurrent', 'AvailableForSaleSecuritiesDebtSecuritiesNoncurrent', 'EquityMethodInvestments', 'Investments'],
+  rou: ['OperatingLeaseRightOfUseAsset'],
 };
 
 // 盈再表「常利」用的一次性損益科目（依原站校準：YUM、SBUX、MOH 2021–2026）
@@ -266,7 +269,7 @@ export async function loadUS(input) {
     // 盈再表用：普通股股東的淨利與權益（扣除特別股，例如 JPM）
     niCommon: isNum(dur.niCommon) ? dur.niCommon : null,
     equityCommon: isNum(inst.equity) ? inst.equity - (isNum(inst.pref) ? inst.pref : 0) : null,
-    ltAssets: isNum(inst.ppe) || isNum(inst.ltInv) ? (inst.ppe || 0) + (inst.ltInv || 0) : null,
+    ltAssets: isNum(inst.ppe) || isNum(inst.ltInv) ? (inst.ppe || 0) + (inst.ltInv || 0) + (inst.rou || 0) : null,
   });
 
   // 一次性損益（盈再表常利用）：正數＝要從淨利扣掉的金額（利益為正、費用為負）
