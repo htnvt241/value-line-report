@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>盈再表比對清單</title>
+<link rel="stylesheet" href="style.css?v=202612030808">
+<style>
+  .cmp { max-width: 1200px; margin: 16px auto; padding: 0 12px; }
+  .cmp table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .cmp th, .cmp td { border-bottom: 1px solid #e5e7eb; padding: 4px 6px; text-align: right; white-space: nowrap; }
+  .cmp th { background: #f3f4f6; position: sticky; top: 0; }
+  .cmp td.l, .cmp th.l { text-align: left; }
+  .cmp .ok { color: #15803d; } .cmp .mid { color: #b45309; } .cmp .bad { color: #dc2626; font-weight: 600; }
+  .cmp .better { color: #15803d; font-weight: 600; } .cmp .worse { color: #dc2626; font-weight: 600; }
+  .cmp .sum { margin: 10px 0; font-size: 15px; }
+  .cmp .muted { color: #6b7280; font-size: 12px; }
+  .cmp button { margin-right: 6px; }
+</style>
+</head>
+<body>
+<div class="cmp">
+  <h2>盈再表比對清單 <small class="muted"><a href="./">回網站</a></small></h2>
+  <p class="muted">用「原始盈再表網站」截圖的淑價、貴價當標準答案，一檔一檔跑本站的計算。改完程式後按一次「開始比對」，就能看到每檔和原站差多少、和上一次比對比是變好還是變差。標準答案在 js/golden.js。</p>
+  <p>
+    <button id="run" type="button">開始比對</button>
+    <button id="fresh" type="button" class="ghost">不用暫存，全部重抓再比對</button>
+    <button id="save" type="button" class="ghost" disabled>把這次結果存成「上一次」</button>
+    <span id="st" class="muted"></span>
+  </p>
+  <div id="sum" class="sum"></div>
+  <div id="out"></div>
+  <p class="muted">誤差＝|淑價差%|＋|貴價差%|。綠色 ±3% 以內、橘色 ±10% 以內、紅色超過 10%。「與上次比」看的是誤差變化（變化小於 0.5 個百分點不標示）。台股需要在網站的「設定」填 FinMind token。</p>
+</div>
+<script type="module" src="js/compare.js?v=202612030808"></script>
+</body>
+</html>

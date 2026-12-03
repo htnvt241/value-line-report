@@ -2,6 +2,9 @@
 // localStorage 只有約 5 MB，存不下 50 檔股票的日股價；IndexedDB 可存數百 MB。
 // 瀏覽器不支援（例如某些無痕模式）時，所有操作都安靜地失敗，網站仍可使用（只是不會記住）。
 const DB = 'value-line-report', VER = 1;
+// 股票資料快取的版本號：程式修正資料處理時改版本號，讓舊快取失效；台股、美股分開（只改美股時，台股不必重抓、不耗 FinMind 額度）
+export const CACHE_VER = { TW: 'v13', US: 'v16' };
+export const cacheKey = (mk, id) => `${CACHE_VER[mk]}:${mk}:${id}`;
 let dbp = null;
 function open() {
   if (!dbp) {
