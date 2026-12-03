@@ -1,16 +1,16 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612021633';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612021633';
-import { buildYrz, historySteps } from './yrz.js?v=202612021633';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612021633';
-import { loadProfile, profileHTML } from './profile.js?v=202612021633';
-import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612021633';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612021633';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612021633';
-import { score } from './scoring.js?v=202612021633';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612021633';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612021633';
-import { attachSuggest } from './suggest.js?v=202612021633';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612021633';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612030127';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612030127';
+import { buildYrz, historySteps } from './yrz.js?v=202612030127';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612030127';
+import { loadProfile, profileHTML } from './profile.js?v=202612030127';
+import { idb, LIST, getList, addToList, removeFromList } from './store.js?v=202612030127';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612030127';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612030127';
+import { score } from './scoring.js?v=202612030127';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612030127';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612030127';
+import { attachSuggest } from './suggest.js?v=202612030127';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612030127';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -39,12 +39,14 @@ let current = null;
 // 超過 4 小時（最多 30 天）：先用小查詢問資料來源「最後一季之後有沒有新財報／新股利」；
 //   沒有 → 沿用快取的財報、只補抓股價；有 → 整包重抓。超過 30 天一律重抓。
 const CACHE_HOURS = 4, CACHE_MAX_DAYS = 30;
-const cacheKey = (mk, id) => `v13:${mk}:${id}`; // 程式修正資料處理時改版本號，讓舊快取失效
+// 程式修正資料處理時改版本號，讓舊快取失效；台股、美股分開（只改美股時，台股不必重抓、不耗 FinMind 額度）
+const CACHE_VER = { TW: 'v13', US: 'v14' };
+const cacheKey = (mk, id) => `${CACHE_VER[mk]}:${mk}:${id}`;
 const readCache = (mk, id) => idb.get('stocks', cacheKey(mk, id));
 const saveCache = (mk, id, o) => idb.put('stocks', cacheKey(mk, id), o);
 const dropCache = (mk, id) => idb.del('stocks', cacheKey(mk, id));
 // 舊版本號的快取：清掉，騰出空間
-idb.keys('stocks').then((ks) => (ks || []).filter((k) => !String(k).startsWith('v13:')).forEach((k) => idb.del('stocks', k)));
+idb.keys('stocks').then((ks) => (ks || []).filter((k) => !Object.entries(CACHE_VER).some(([mk, v]) => String(k).startsWith(`${v}:${mk}:`))).forEach((k) => idb.del('stocks', k)));
 // 舊版存在 localStorage 的快取：清掉，騰出空間
 try { Object.keys(localStorage).filter((k) => k.startsWith('rpt')).forEach((k) => localStorage.removeItem(k)); } catch {}
 

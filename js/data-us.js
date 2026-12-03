@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612021633';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612021633';
+import { CONFIG } from './config.js?v=202612030127';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612030127';
 
 async function getJSON(path) {
   if (!CONFIG.WORKER_URL) throw new Error('查美股需要先部署 Cloudflare Worker，並把網址填到 js/config.js 的 WORKER_URL。');
@@ -43,6 +43,21 @@ const INST = {
   ppe: ['PropertyPlantAndEquipmentNet', 'PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization'],
   pref: ['PreferredStockValue', 'PreferredStockValueOutstanding', 'PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount'],
   ltInv: ['LongTermInvestments', 'MarketableSecuritiesNoncurrent', 'AvailableForSaleSecuritiesDebtSecuritiesNoncurrent', 'EquityMethodInvestments'],
+};
+
+// 盈再表「常利」用的一次性損益科目（依原站校準：YUM、SBUX、MOH 2021–2026）
+// 原站做法：淨利 − 一次性利益 ＋ 一次性費用，都用稅前金額直接加減（不做稅後換算）。
+// 同一組裡的科目常是同一筆錢的不同揭露（例如 SBUX 的出售業務利益同時申報兩個科目、MOH 的減損也是），
+// 所以每組只取絕對值最大的一個，不相加。
+const ONE_TIME = {
+  saleGain: ['GainLossOnSaleOfBusiness', 'DeconsolidationGainOrLossAmount', 'DisposalGroupNotDiscontinuedOperationGainLossOnDisposal',
+    'GainLossOnDispositionOfIntangibleAssets'],
+  assetGain: ['GainLossOnDispositionOfAssets1', 'GainLossOnDispositionOfAssets', 'GainLossOnSaleOfPropertyPlantEquipment'],
+  // 「重整＋減損」合併申報的科目；和下面兩組分開申報的加總取大者
+  combo: ['RestructuringSettlementAndImpairmentProvisions', 'RestructuringCostsAndAssetImpairmentCharges'],
+  restr: ['RestructuringCharges', 'RestructuringCosts', 'RestructuringAndRelatedCostIncurredCost'],
+  impair: ['AssetImpairmentCharges', 'GoodwillImpairmentLoss', 'GoodwillAndIntangibleAssetImpairment', 'ImpairmentOfIntangibleAssetsFinitelived',
+    'ImpairmentOfIntangibleAssetsExcludingGoodwill', 'ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill', 'ImpairmentOfLongLivedAssetsHeldForUse'],
 };
 
 function factsOf(gaap, concept) {
@@ -254,17 +269,52 @@ export async function loadUS(input) {
     ltAssets: isNum(inst.ppe) || isNum(inst.ltInv) ? (inst.ppe || 0) + (inst.ltInv || 0) : null,
   });
 
+  // 一次性損益（盈再表常利用）：正數＝要從淨利扣掉的金額（利益為正、費用為負）
+  const OT = {};
+  for (const g in ONE_TIME) OT[g] = ONE_TIME[g].map((c) => merged(gaap, [c], false)).filter((a) => a.length);
+  const nonRecurring = (get) => {
+    const pick = (g) => {
+      let best = null;
+      for (const facts of OT[g]) { const v = get(facts); if (isNum(v) && (best === null || Math.abs(v) > Math.abs(best))) best = v; }
+      return best || 0;
+    };
+    const charges = Math.max(pick('combo'), pick('restr') + pick('impair'));
+    return pick('saleGain') + pick('assetGain') - charges;
+  };
+  // 年初到第 q 季的累計一次性損益。完整年度的第 4 季用年報（10-K）全年數字：季報有、年報沒列的項目不算（與原站一致）。
+  // 季報某季沒申報的科目：沿用前一季的累計數，再加上該季單季數字（若有）。
+  const otCum = (F, q) => {
+    if (q === 0) return 0;
+    if (q === 4 && !F.partial) return nonRecurring((facts) => findDur(facts, F.start, F.end));
+    return nonRecurring((facts) => {
+      let cum = 0;
+      for (let k = 1; k <= q; k++) {
+        const e = F.qEnd[k];
+        if (!e) return null;
+        const ytd = findDur(facts, F.start, e);
+        const s = k === 1 ? F.start : F.qEnd[k - 1] ? addDays(F.qEnd[k - 1], 1) : null;
+        const m = s ? findDur(facts, s, e) : null;
+        cum = isNum(ytd) ? ytd : cum + (isNum(m) ? m : 0);
+      }
+      return cum;
+    });
+  };
+
   const quarters = [];
   for (const F of fiscal) {
     for (let q = 1; q <= 4; q++) {
       if (!F.qEnd[q]) continue;
       const row = build({ key: `${F.fy}Q${q}`, fy: F.fy, fq: q, end: F.qEnd[q] },
         durRow((facts, noDiff) => qVal(facts, F, q, noDiff)), instRow(F.qEnd[q]));
+      row.nonRec = otCum(F, q) - otCum(F, q - 1);
       if (isNum(row.revenue) || isNum(row.netIncome)) quarters.push(row);
     }
   }
-  const annual = fiscal.filter((F) => !F.partial).map((F) =>
-    build({ fy: F.fy, start: F.start, end: F.end }, durRow((facts) => findDur(facts, F.start, F.end)), instRow(F.end)));
+  const annual = fiscal.filter((F) => !F.partial).map((F) => {
+    const row = build({ fy: F.fy, start: F.start, end: F.end }, durRow((facts) => findDur(facts, F.start, F.end)), instRow(F.end));
+    row.nonRec = nonRecurring((facts) => findDur(facts, F.start, F.end));
+    return row;
+  });
 
   fixShareScale(annual);
   fixShareScale(quarters);

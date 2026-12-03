@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612021633';
+import { isNum, median, mean, addDays } from './util.js?v=202612030127';
 
 // ===== 參數（要調整改這裡） =====
 export const YRZ = {
@@ -15,7 +15,9 @@ export const YRZ = {
   rows: 5,           // 盈再表顯示幾個完整年度
 };
 
-// 常利：普通股股東淨利（美股扣特別股股利；台股用歸屬母公司淨利）
+// 常利：普通股股東淨利（美股扣特別股股利；台股用歸屬母公司淨利），再排除一次性損益：
+//   台股：oneTimeGains（只扣業外的一次性收益）
+//   美股：data-us.js 算好的 nonRec（出售業務／資產利益扣掉、重整與減損費用加回，稅前金額直接加減，與原站一致）
 // ROE 的分母用股東權益合計（含特別股，與原站一致）；每股淨值（NAV）只算普通股
 const NI = (q) => (q ? (isNum(q.niCommon) ? q.niCommon : q.netIncome) : null);
 const EQ = (q) => (q ? q.equity : null);
@@ -117,7 +119,8 @@ export function valuate({ eps, nav0, roe, payout, price }) {
 // quarters：依時間排序的季資料（netIncome、equity、shares、ltAssets、buyback）
 // opts.cutoff：只用這一季（含）以前的資料（畫歷史線用）
 export function buildYrz(stock, opts = {}) {
-  const gains = stock.market === 'TW' ? oneTimeGains(stock.quarters) : {};
+  const gains = stock.market === 'TW' ? oneTimeGains(stock.quarters)
+    : Object.fromEntries(stock.quarters.filter((q) => isNum(q.nonRec) && q.nonRec !== 0).map((q) => [q.key, q.nonRec]));
   let Q = stock.quarters.filter((q) => isNum(NI(q))).map((q) => ({ ...q, ni: NI(q) - (gains[q.key] || 0), oneTime: gains[q.key] || 0, eq: EQ(q), eqc: EQC(q) }));
   if (opts.cutoff) Q = Q.filter((q) => q.key <= opts.cutoff);
   if (Q.length < 4) return null;
@@ -132,7 +135,8 @@ export function buildYrz(stock, opts = {}) {
   const yearProfit = (fy) => {
     const qs = [1, 2, 3, 4].map((n) => byKey[`${fy}Q${n}`]);
     if (qs.every((q) => q && isNum(q.ni))) return qs.reduce((a, q) => a + q.ni, 0);
-    return annOK(fy) && isNum(NI(annByFy[fy])) ? NI(annByFy[fy]) : null;
+    const a = annByFy[fy];
+    return annOK(fy) && isNum(NI(a)) ? NI(a) - (stock.market === 'US' && isNum(a.nonRec) ? a.nonRec : 0) : null;
   };
   const lastFY = lastQ.fq === 4 ? lastQ.fy : lastQ.fy - 1;
   const last4 = Q.slice(-4);

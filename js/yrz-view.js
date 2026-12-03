@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612021633';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612021633';
+import { fmt, isNum, addDays } from './util.js?v=202612030127';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030127';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -66,7 +66,7 @@ export function yrzCardHTML(stock, y, meta, key) {
 export function yrzNotesHTML() {
   return `<div class="note small">
       <b>本站估算</b>：依洪瑞泰公開的盈再表方法自行計算，與原站（stocks.ddns.net）可能有差異。
-      常利＝歸屬母公司淨利，台股再扣除「業外收支明顯高於平常」的部分（視為處分利益等一次性收益）；美股直接用普通股股東淨利（資料來源沒有一次性損益明細）。
+      常利＝歸屬母公司淨利，台股再扣除「業外收支明顯高於平常」的部分（視為處分利益等一次性收益）；美股用普通股股東淨利，扣掉出售業務／資產的利益、加回重整與減損費用（依 SEC 財報科目，稅前金額直接加減）。
       盈再率＝近 4 年（固定資產＋長期投資）增加 ÷ 近 16 季常利；金融股的固定資產科目不完整，盈再率僅供參考。
       ROE＝常利 ÷ 期初淨值。配息率＝(股利 ÷ 去年常利，與 (股利＋庫藏股買回) ÷ 去年常利) 的平均。
       t＝近四季。預期常利＝0.7×近 2 年平均＋0.3×近 5 年中位數。
