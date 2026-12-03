@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612030214';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030214';
+import { fmt, isNum, addDays } from './util.js?v=202612030238';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612030238';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -68,7 +68,7 @@ export function yrzNotesHTML() {
       <b>本站估算</b>：依洪瑞泰公開的盈再表方法自行計算，與原站（stocks.ddns.net）可能有差異。
       常利＝歸屬母公司淨利，台股再扣除「業外收支明顯高於平常」的部分（視為處分利益等一次性收益）；美股用普通股股東淨利，扣掉出售業務／資產的利益、加回重整與減損費用（依 SEC 財報科目，稅前金額直接加減）。
       盈再率＝近 4 年（固定資產＋長期投資）增加 ÷ 近 16 季常利；金融股的固定資產科目不完整，盈再率僅供參考。
-      ROE＝常利 ÷ 期初淨值。配息率＝(股利 ÷ 去年常利，與 (股利＋庫藏股買回) ÷ 去年常利) 的平均。
+      ROE＝常利 ÷ 期初淨值。配息率＝(股利＋庫藏股買回) ÷ 去年常利；預期配息率則用「股利 ÷ 去年常利」與「(股利＋庫藏股買回) ÷ 去年常利」的平均來推估。
       t＝近四季。預期常利＝0.7×近 2 年平均＋0.3×近 5 年中位數。
       股價圖：近 5 年日收盤；淑價／貴價每季財報公布後更新（只用當時已公布的財報）；滑鼠移到圖上看當天數字。僅供研究參考，不構成投資建議。
     </div>`;
@@ -85,7 +85,7 @@ function tableHTML(stock, y) {
   const e = y.expected;
   const exp = `<tr class="exp"><th>預期</th><td class="${cls(e.roe, 0.15, null)}">${pc(e.roe)}</td><td></td>
     <td class="u ${e.profit < 0 ? 'neg' : ''}">${isNum(e.profit) ? (e.profit < 0 ? `(${n0(-e.profit / 1e6)})` : n0(e.profit / 1e6)) : '—'}</td>
-    <td title="${e.payoutDefaulted ? '沒有配息資料，用預設 65%' : `過去配息率（近 3 列中位數）${pc(e.pastPayout)}%`}">${pc(e.payout)}</td></tr>`;
+    <td title="${e.payoutDefaulted ? '沒有配息資料，用預設 65%' : `過去配息率（近 3 列「股利 與 股利＋庫藏股」平均的中位數）${pc(e.pastPayout)}%`}">${pc(e.payout)}</td></tr>`;
   const moneyH = stock.currency === 'TWD' ? '常利 百萬' : '常利 $m';
   return `<table class="ytbl"><tr><th>${esc(stock.ticker)}</th><th>ROE%</th><th>盈再%</th><th>${moneyH}</th><th>配息%</th></tr>${body}${exp}</table>`;
 }

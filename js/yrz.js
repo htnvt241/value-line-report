@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612030214';
+import { isNum, median, mean, addDays } from './util.js?v=202612030238';
 
 // ===== 參數（要調整改這裡） =====
 export const YRZ = {
@@ -170,8 +170,10 @@ export function buildYrz(stock, opts = {}) {
       const p16 = q16.reduce((a, q) => a + q.ni, 0);
       if (p16 > 0) reinvest = (endQ.ltAssets - baseQ.ltAssets) / p16; else reinvestLoss = true;
     }
-    // 配息率：A＝今年股利 ÷ 去年常利；B＝(股利＋庫藏股買回) ÷ 去年常利；C＝(A+B)/2
-    let payout = null;
+    // 配息率：A＝今年股利 ÷ 去年常利；B＝(股利＋庫藏股買回) ÷ 去年常利
+    // 表格顯示 B（與原站各年數字一致：ADP、MOH、YUM、BJ、EXEL 逐年相符）；
+    // 預期配息率則用 (A+B)/2 計算（payoutMid，原站的預期配息率用這個才對得上 ADP、MOH、BJ）
+    let payout = null, payoutMid = null;
     const prevProfit = isT ? yearProfit(lastFY) : yearProfit(fy - 1);
     const prevShares = sharesOf(isT ? q4(lastFY) : q4(fy - 1)) || shares;
     if (haveDivData && isNum(prevProfit) && prevProfit > 0 && isNum(prevShares)) {
@@ -185,9 +187,9 @@ export function buildYrz(stock, opts = {}) {
       const bbQs = isT ? last4 : [1, 2, 3, 4].map((n) => byKey[`${fy}Q${n}`]);
       const bb = bbQs.every((q) => q) ? bbQs.reduce((a, q) => a + (isNum(q.buyback) ? q.buyback : 0), 0) : 0;
       const B = (dps * prevShares + bb) / prevProfit;
-      payout = (A + B) / 2;
+      payout = B; payoutMid = (A + B) / 2;
     }
-    return { label: isT ? `${fy}t` : String(fy), fy, isT, profit, roe, negEq, reinvest, reinvestLoss, payout, shares, endQ };
+    return { label: isT ? `${fy}t` : String(fy), fy, isT, profit, roe, negEq, reinvest, reinvestLoss, payout, payoutMid, shares, endQ };
   };
 
   const rows = [];
@@ -201,7 +203,7 @@ export function buildYrz(stock, opts = {}) {
   const eqLastFY = (q4(lastFY) || {}).eq;
   const expRoe = isNum(expProfit) && isNum(eqLastFY) && eqLastFY > 0 ? expProfit / eqLastFY : null;
   const expEps = isNum(expProfit) && isNum(lastShares) && lastShares > 0 ? expProfit / lastShares : null;
-  const past = median(rows.slice(-3).map((r) => r.payout));
+  const past = median(rows.slice(-3).map((r) => r.payoutMid));
   const prRow = [...rows].reverse().find((r) => isNum(r.reinvest));
   const { payout: expPayout, defaulted } = expectedPayout(past, prRow ? prRow.reinvest : null);
   const eqcLastFY = (q4(lastFY) || {}).eqc;
