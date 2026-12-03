@@ -115,7 +115,13 @@ for (const x of todo.slice(0, BUDGET)) {
     const stock = await loadTW(x.id, TOKEN);
     await attachTwUnusual(stock, 120000);
     const y = buildYrz(stock, { price: x.close });
-    fund[x.id] = { name: x.name, ...summarize(stock, y), xbrl: !!stock.twUnusual };
+    const rec = { name: x.name, ...summarize(stock, y), xbrl: !!stock.twUnusual };
+    // 觀測站 XBRL 偶爾逾時：非金融股沒抓到就下次再試（最多 3 次），不要等 7 天
+    if (!rec.xbrl && !/金融/.test(stock.industry || '')) {
+      rec.xbrlFails = ((fund[x.id] && fund[x.id].xbrlFails) || 0) + 1;
+      if (rec.xbrlFails < 3) rec.updated = '2000-01-01';
+    }
+    fund[x.id] = rec;
     done++;
   } catch (e) {
     failed.push(`${x.id} ${e.message}`);
