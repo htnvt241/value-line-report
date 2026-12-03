@@ -1,9 +1,9 @@
 // 盈再表比對清單：依 golden.js 的原站數字，逐檔跑本站計算並列出差距
-import { GOLDEN } from './golden.js?v=202612030813';
-import { loadTW } from './data-tw.js?v=202612030813';
-import { loadUS } from './data-us.js?v=202612030813';
-import { buildYrz } from './yrz.js?v=202612030813';
-import { idb, cacheKey } from './store.js?v=202612030813';
+import { GOLDEN } from './golden.js?v=202612030820';
+import { loadTW } from './data-tw.js?v=202612030820';
+import { loadUS } from './data-us.js?v=202612030820';
+import { buildYrz } from './yrz.js?v=202612030820';
+import { idb, cacheKey } from './store.js?v=202612030820';
 
 const $ = (s) => document.querySelector(s);
 const LAST = 'yrzCompareLast';
@@ -40,7 +40,8 @@ async function run(fresh) {
       r.how = how;
       const y = buildYrz(d);
       const v = y && y.val;
-      if (!v || v.na) r.err = v ? v.reason : '無法計算';
+      if (g.na) { r.naOK = !v || v.na; r.exp = y && y.expected.profit != null ? y.expected.profit / 1e6 : null; }
+      else if (!v || v.na) r.err = v ? v.reason : '無法計算';
       else {
         r.cheap = v.cheap; r.pricey = v.pricey; r.method = v.method; r.exp = y.expected.profit / 1e6;
         r.dc = pct(v.cheap, g.cheap); r.dp = pct(v.pricey, g.pricey);
@@ -61,8 +62,9 @@ function render(rows, last) {
   const prev = last ? Object.fromEntries(last.rows.map((r) => [r.t, r])) : {};
   let same = 0, n = 0, eSum = 0, better = 0, worse = 0;
   const body = rows.map((r) => {
-    const g = r.g, om = methodOf(g.cheap, g.pricey);
+    const g = r.g, om = g.na ? null : methodOf(g.cheap, g.pricey);
     if (r.err) return `<tr><td class="l">${r.t}</td><td colspan="10" class="l bad">錯誤：${r.err}</td></tr>`;
+    if (g.na) { n++; if (r.naOK) same++; return `<tr><td class="l"><b>${r.t}</b></td><td colspan="6" class="l">原站 NA，本站 ${r.naOK ? '<span class="ok">也是 NA</span>' : '<span class="bad">有算出淑貴價</span>'}</td><td></td><td>${r.exp == null ? '—' : `${f1(r.exp)} / ${f1(g.exp)}`}</td><td></td><td class="l muted">${g.note || ''}</td></tr>`; }
     n++; eSum += r.e; if (r.method === om) same++;
     const p = prev[r.t];
     let cmp = '';
