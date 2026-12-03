@@ -272,20 +272,6 @@ export async function loadUS(input) {
   // 一次性損益（盈再表常利用）：正數＝要從淨利扣掉的金額（利益為正、費用為負）
   const OT = {};
   for (const g in ONE_TIME) OT[g] = ONE_TIME[g].map((c) => merged(gaap, [c], false)).filter((a) => a.length);
-  // 單季值：累計數相減；某季沒申報就當 0（很多科目只在有發生時才申報，或只在年報出現，這時全數算在第 4 季）
-  const otQuarter = (facts, F, q) => {
-    let cum = 0, prev = 0;
-    for (let k = 1; k <= q; k++) {
-      const e = F.qEnd[k];
-      if (!e) return null;
-      const ytd = findDur(facts, F.start, e);
-      const s = k === 1 ? F.start : F.qEnd[k - 1] ? addDays(F.qEnd[k - 1], 1) : null;
-      const m = s ? findDur(facts, s, e) : null;
-      prev = cum;
-      cum = isNum(ytd) ? ytd : cum + (isNum(m) ? m : 0);
-    }
-    return cum - prev;
-  };
   const nonRecurring = (get) => {
     const pick = (g) => {
       let best = null;
@@ -295,6 +281,24 @@ export async function loadUS(input) {
     const charges = Math.max(pick('combo'), pick('restr') + pick('impair'));
     return pick('saleGain') + pick('assetGain') - charges;
   };
+  // 年初到第 q 季的累計一次性損益。完整年度的第 4 季用年報（10-K）全年數字：季報有、年報沒列的項目不算（與原站一致）。
+  // 季報某季沒申報的科目：沿用前一季的累計數，再加上該季單季數字（若有）。
+  const otCum = (F, q) => {
+    if (q === 0) return 0;
+    if (q === 4 && !F.partial) return nonRecurring((facts) => findDur(facts, F.start, F.end));
+    return nonRecurring((facts) => {
+      let cum = 0;
+      for (let k = 1; k <= q; k++) {
+        const e = F.qEnd[k];
+        if (!e) return null;
+        const ytd = findDur(facts, F.start, e);
+        const s = k === 1 ? F.start : F.qEnd[k - 1] ? addDays(F.qEnd[k - 1], 1) : null;
+        const m = s ? findDur(facts, s, e) : null;
+        cum = isNum(ytd) ? ytd : cum + (isNum(m) ? m : 0);
+      }
+      return cum;
+    });
+  };
 
   const quarters = [];
   for (const F of fiscal) {
@@ -302,7 +306,7 @@ export async function loadUS(input) {
       if (!F.qEnd[q]) continue;
       const row = build({ key: `${F.fy}Q${q}`, fy: F.fy, fq: q, end: F.qEnd[q] },
         durRow((facts, noDiff) => qVal(facts, F, q, noDiff)), instRow(F.qEnd[q]));
-      row.nonRec = nonRecurring((facts) => otQuarter(facts, F, q));
+      row.nonRec = otCum(F, q) - otCum(F, q - 1);
       if (isNum(row.revenue) || isNum(row.netIncome)) quarters.push(row);
     }
   }
