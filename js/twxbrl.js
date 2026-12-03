@@ -3,8 +3,8 @@
 //          ＋什項支出＋其他利益及損失（其他）＋停業單位損益
 // 資料來源：公開資訊觀測站 XBRL 財報（透過 Worker 的 /mops/xbrl，每檔約抓 4 份，Worker 與瀏覽器都長期暫存）
 // 用原站 10 檔驗算：1216、2317、2412、3147、1402、2330 近兩年的扣除金額和原站完全一致（2026-12-03）
-import { CONFIG } from './config.js?v=202612031032';
-import { idb } from './store.js?v=202612031032';
+import { CONFIG } from './config.js?v=202612031146';
+import { idb } from './store.js?v=202612031146';
 
 export const UNUSUAL_CODES = ['N7110', 'N7190', 'N7210', 'N7215', 'N7225', 'N7228', 'N7229', 'N7590', 'N7600', '8100'];
 const VER = 'xbrl1';
@@ -43,7 +43,7 @@ const unusualOf = (d, y, q) => {
 // 只抓 4 份報告：最近 3 個第 4 季年報（各含今年與去年全年）＋最新一季的季報（含今年與去年同期累計）。
 // 全年金額放在第 4 季；今年累計放在最新一季；去年同期累計放在去年同一季、其餘放去年第 4 季。
 // 這樣各年度合計、近四季（t 列）合計都正確（歷史線的季別會稍微集中）。
-export async function twUnusual(stock) {
+export async function twUnusual(stock, nAnnual = 3) {
   if (/金融/.test(stock.industry || '')) return null; // 金融業：原站不扣（2881、2887 驗算一致）
   const qs = stock.quarters || [];
   if (!qs.length) return null;
@@ -51,10 +51,12 @@ export async function twUnusual(stock) {
   const lastFY = last.fq === 4 ? last.fy : last.fy - 1;
   const out = {};
   // 4 份報告同時抓（每份約 2.5MB，依序抓太慢）
-  const ys = [lastFY, lastFY - 2, lastFY - 4];
-  const [r0, r1, r2, rq] = await Promise.all([...ys.map((y) => getReport(stock.ticker, y, 4)),
+  // nAnnual 份年報：每份含兩年（大盤溫度計建歷史資料時用 7 份＝14 年）
+  const ys = Array.from({ length: nAnnual }, (_, i) => lastFY - 2 * i).filter((y) => y >= 2013);
+  const rs = await Promise.all([...ys.map((y) => getReport(stock.ticker, y, 4)),
     last.fq < 4 ? getReport(stock.ticker, last.fy, last.fq) : Promise.resolve(null)]);
-  [r0, r1, r2].forEach((d, i) => {
+  const rq = rs.pop();
+  rs.forEach((d, i) => {
     for (const yy of [ys[i], ys[i] - 1]) { const v = unusualOf(d, yy, 4); if (v !== null) out[`${yy}Q4`] = v; }
   });
   if (last.fq < 4) {
@@ -71,12 +73,12 @@ export async function twUnusual(stock) {
 }
 
 // 掛到股票資料上（失敗或逾時就不掛，盈再表改用舊的近似法）
-export async function attachTwUnusual(stock, timeoutMs = 30000, quiet = false) {
+export async function attachTwUnusual(stock, timeoutMs = 30000, quiet = false, nAnnual = 3) {
   if (!stock || stock.market !== 'TW' || !CONFIG.WORKER_URL) return stock;
   const last = (stock.quarters || []).slice(-1)[0];
   if (stock.twUnusual && stock.twUnusualKey === (last && last.key)) return stock;
   try {
-    const r = await Promise.race([twUnusual(stock), new Promise((_, rej) => setTimeout(() => rej(new Error('逾時')), timeoutMs))]);
+    const r = await Promise.race([twUnusual(stock, nAnnual), new Promise((_, rej) => setTimeout(() => rej(new Error('逾時')), timeoutMs))]);
     stock.twUnusual = r; stock.twUnusualKey = last && last.key;
   } catch (e) { if (!quiet) console.warn('台股異常利益取得失敗，改用近似法', e.message || e); }
   return stock;
