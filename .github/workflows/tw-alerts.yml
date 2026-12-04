@@ -1,8 +1,8 @@
-# 台股盈再表到價清單：每 3 小時跑一次（財報分批更新；收盤價更新後重算清單），結果寫進 data/ 並 commit
+# 台股盈再表到價清單：每 3 小時跑一次（每個 0、3、6…點的 47 分，UTC）（財報分批更新；收盤價更新後重算清單），結果寫進 data/ 並 commit
 name: tw-alerts
 on:
   schedule:
-    - cron: '20 */3 * * *'
+    - cron: '47 */3 * * *'
   workflow_dispatch:
     inputs:
       budget:
