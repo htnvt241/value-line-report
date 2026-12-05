@@ -1,11 +1,11 @@
 {
- "generatedAt": "2026-12-05T08:32:42.487Z",
+ "generatedAt": "2026-12-05T18:30:26.244Z",
  "priceDate": {
   "上市": "2026-12-04",
   "上櫃": "2026-12-04"
  },
  "top": 200,
- "covered": 182,
+ "covered": 183,
  "rule": {
   "minRet": 0.15,
   "maxReinvest": 0.8,
@@ -304,6 +304,24 @@
    "roe": 0.248,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
+  },
+  {
+   "id": "3481",
+   "name": "群創",
+   "market": "上市",
+   "rank": 62,
+   "mcap": 2856,
+   "close": 35.75,
+   "cheap": 2.82,
+   "pricey": 8.62,
+   "method": "PER",
+   "ret": -0.1628,
+   "reinvest": -8.919,
+   "payMin": null,
+   "profitT": 7733,
+   "roe": 0.01,
+   "lastQ": "2026Q3",
+   "industry": "光電業"
   },
   {
    "id": "3189",
@@ -1327,28 +1345,6 @@
    ]
   },
   {
-   "id": "2615",
-   "name": "萬海",
-   "market": "上市",
-   "rank": 60,
-   "mcap": 2918,
-   "close": 104,
-   "cheap": 156.56,
-   "pricey": 412.9,
-   "method": "IRR",
-   "ret": 0.2254,
-   "reinvest": 1.12,
-   "payMin": null,
-   "profitT": 50891,
-   "roe": 0.156,
-   "lastQ": "2026Q3",
-   "industry": "航運業",
-   "fails": [
-    "盈再率",
-    "配息率"
-   ]
-  },
-  {
    "id": "2327",
    "name": "國巨",
    "market": "上市",
@@ -1387,6 +1383,28 @@
    "lastQ": "2026Q3",
    "industry": "金融保險",
    "fails": [
+    "配息率"
+   ]
+  },
+  {
+   "id": "2615",
+   "name": "萬海",
+   "market": "上市",
+   "rank": 60,
+   "mcap": 2918,
+   "close": 104,
+   "cheap": 143.59,
+   "pricey": 377.69,
+   "method": "IRR",
+   "ret": 0.2089,
+   "reinvest": 1.196,
+   "payMin": null,
+   "profitT": 49522,
+   "roe": 0.147,
+   "lastQ": "2026Q3",
+   "industry": "航運業",
+   "fails": [
+    "盈再率",
     "配息率"
    ]
   },
@@ -1503,11 +1521,6 @@
    "id": "7769",
    "name": "鴻勁",
    "reason": "資料不足"
-  },
-  {
-   "id": "3481",
-   "name": "群創",
-   "reason": "預期常利 ≤ 0"
   },
   {
    "id": "2002",
