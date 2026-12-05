@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-04T22:48:26.115Z",
+ "generatedAt": "2026-12-05T08:32:42.487Z",
  "priceDate": {
   "上市": "2026-12-04",
   "上櫃": "2026-12-04"
@@ -22,14 +22,14 @@
    "rank": 154,
    "mcap": 743,
    "close": 69.8,
-   "cheap": 379.56,
-   "pricey": 980.01,
+   "cheap": 324.95,
+   "pricey": 826.28,
    "method": "IRR",
-   "ret": 0.5795,
-   "reinvest": 0.124,
-   "payMin": 0.861,
-   "profitT": 3829,
-   "roe": 0.403,
+   "ret": 0.5398,
+   "reinvest": 0.132,
+   "payMin": 0.897,
+   "profitT": 3613,
+   "roe": 0.379,
    "lastQ": "2026Q3",
    "industry": "貿易百貨"
   },
@@ -124,24 +124,6 @@
    "industry": "航運業"
   },
   {
-   "id": "3702",
-   "name": "大聯大",
-   "market": "上市",
-   "rank": 99,
-   "mcap": 1412,
-   "close": 80.6,
-   "cheap": 94.55,
-   "pricey": 238.21,
-   "method": "IRR",
-   "ret": 0.1802,
-   "reinvest": 0.047,
-   "payMin": 0.615,
-   "profitT": 27402,
-   "roe": 0.195,
-   "lastQ": "2026Q3",
-   "industry": "電子通路業"
-  },
-  {
    "id": "2603",
    "name": "長榮",
    "market": "上市",
@@ -158,6 +140,24 @@
    "roe": 0.133,
    "lastQ": "2026Q3",
    "industry": "航運業"
+  },
+  {
+   "id": "3702",
+   "name": "大聯大",
+   "market": "上市",
+   "rank": 99,
+   "mcap": 1412,
+   "close": 80.6,
+   "cheap": 87.48,
+   "pricey": 218.76,
+   "method": "IRR",
+   "ret": 0.1655,
+   "reinvest": 0.051,
+   "payMin": 0.631,
+   "profitT": 25337,
+   "roe": 0.185,
+   "lastQ": "2026Q3",
+   "industry": "電子通路業"
   },
   {
    "id": "2633",
@@ -684,22 +684,22 @@
    "industry": "電子零組件業"
   },
   {
-   "id": "1605",
-   "name": "華新",
+   "id": "3711",
+   "name": "日月光投控",
    "market": "上市",
-   "rank": 103,
-   "mcap": 1314,
-   "close": 29.65,
-   "cheap": 4.7,
-   "pricey": 14.39,
-   "method": "PER",
-   "ret": -0.0864,
-   "reinvest": 6.914,
-   "payMin": 0.598,
-   "profitT": 2583,
-   "roe": 0.013,
+   "rank": 5,
+   "mcap": 25986,
+   "close": 579,
+   "cheap": 106.35,
+   "pricey": 283.87,
+   "method": "IRR",
+   "ret": -0.0918,
+   "reinvest": 2.44,
+   "payMin": 0.647,
+   "profitT": 72043,
+   "roe": 0.142,
    "lastQ": "2026Q3",
-   "industry": "電器電纜"
+   "industry": "半導體業"
   },
   {
    "id": "1101",
@@ -718,24 +718,6 @@
    "roe": 0.013,
    "lastQ": "2026Q3",
    "industry": "水泥工業"
-  },
-  {
-   "id": "3711",
-   "name": "日月光投控",
-   "market": "上市",
-   "rank": 5,
-   "mcap": 25986,
-   "close": 579,
-   "cheap": 117.2,
-   "pricey": 315.77,
-   "method": "IRR",
-   "ret": -0.0784,
-   "reinvest": 2.234,
-   "payMin": 0.618,
-   "profitT": 73669,
-   "roe": 0.151,
-   "lastQ": "2026Q3",
-   "industry": "半導體業"
   },
   {
    "id": "3374",
@@ -1367,28 +1349,6 @@
    ]
   },
   {
-   "id": "9904",
-   "name": "寶成",
-   "market": "上市",
-   "rank": 157,
-   "mcap": 723,
-   "close": 24.55,
-   "cheap": 40.16,
-   "pricey": 122.84,
-   "method": "PER",
-   "ret": 0.223,
-   "reinvest": 2.407,
-   "payMin": 0.312,
-   "profitT": 12065,
-   "roe": 0.086,
-   "lastQ": "2026Q3",
-   "industry": "其他",
-   "fails": [
-    "盈再率",
-    "配息率"
-   ]
-  },
-  {
    "id": "2327",
    "name": "國巨",
    "market": "上市",
@@ -1427,6 +1387,28 @@
    "lastQ": "2026Q3",
    "industry": "金融保險",
    "fails": [
+    "配息率"
+   ]
+  },
+  {
+   "id": "9904",
+   "name": "寶成",
+   "market": "上市",
+   "rank": 157,
+   "mcap": 723,
+   "close": 24.55,
+   "cheap": 35.96,
+   "pricey": 110,
+   "method": "PER",
+   "ret": 0.2062,
+   "reinvest": 3.007,
+   "payMin": 0.371,
+   "profitT": 12283,
+   "roe": 0.077,
+   "lastQ": "2026Q3",
+   "industry": "其他",
+   "fails": [
+    "盈再率",
     "配息率"
    ]
   },
@@ -1473,27 +1455,6 @@
    ]
   },
   {
-   "id": "5871",
-   "name": "中租-KY",
-   "market": "上市",
-   "rank": 91,
-   "mcap": 1685,
-   "close": 96.5,
-   "cheap": 105.6,
-   "pricey": 293.2,
-   "method": "IRR",
-   "ret": 0.1648,
-   "reinvest": 0.648,
-   "payMin": 0.372,
-   "profitT": 20652,
-   "roe": 0.114,
-   "lastQ": "2026Q3",
-   "industry": "其他",
-   "fails": [
-    "配息率"
-   ]
-  },
-  {
    "id": "2610",
    "name": "華航",
    "market": "上市",
@@ -1510,6 +1471,27 @@
    "roe": 0.142,
    "lastQ": "2026Q3",
    "industry": "航運業",
+   "fails": [
+    "配息率"
+   ]
+  },
+  {
+   "id": "5871",
+   "name": "中租-KY",
+   "market": "上市",
+   "rank": 91,
+   "mcap": 1685,
+   "close": 96.5,
+   "cheap": 97.25,
+   "pricey": 270.15,
+   "method": "IRR",
+   "ret": 0.1513,
+   "reinvest": 0.7,
+   "payMin": 0.394,
+   "profitT": 19375,
+   "roe": 0.108,
+   "lastQ": "2026Q3",
+   "industry": "其他",
    "fails": [
     "配息率"
    ]
