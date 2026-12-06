@@ -2,7 +2,7 @@
 name: tw-alerts
 on:
   schedule:
-    - cron: '47 */3 * * *'
+    - cron: '45 */3 * * *'
   workflow_dispatch:
     inputs:
       budget:
