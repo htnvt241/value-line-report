@@ -131,5 +131,7 @@ for (const [d] of ref ? ref.w : []) {
   });
 }
 const approxBefore = (() => { const ys = files.map((s) => s.xbrlFrom).filter(Boolean).sort((a, b) => a - b); return ys.length ? ys[Math.floor(ys.length / 2)] : null; })();
-fs.writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), pool: POOL, top: TOP, built: files.length, approxBefore, names, weeks }));
-console.log(`這次建檔 ${built} 檔；已建 ${files.length}／${POOL} 檔；溫度計共 ${weeks.length} 週`);
+// 候選池裡已經處理過的檔數（含算不出淑貴價的：上市太短、長期虧損等，這些不計入溫度）
+const tried = cand.filter((x) => fs.existsSync(fileOf(x.id))).length;
+fs.writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), pool: POOL, top: TOP, built: files.length, tried, approxBefore, names, weeks }));
+console.log(`這次建檔 ${built} 檔；已處理 ${tried}／${POOL} 檔，其中可算淑貴價 ${files.length} 檔；溫度計共 ${weeks.length} 週`);
