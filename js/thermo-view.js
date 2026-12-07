@@ -58,18 +58,23 @@ export async function renderThermo(el, onPick) {
       },
     },
     legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %'] },
-    grid: [{ left: 60, right: 50, top: 30, height: '42%' }, { left: 60, right: 50, top: '56%', height: '28%' }],
+    grid: [{ left: 60, right: 50, top: 30, height: '45%' }, { left: 60, right: 50, top: '56%', height: '28%' }],
     xAxis: [
       { type: 'category', data: dates, boundaryGap: false, axisLabel: { show: false } },
       { type: 'category', data: dates, boundaryGap: false, gridIndex: 1 },
     ],
     yAxis: [
-      { type: 'log', scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } } },
+      {
+        type: 'value', scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } },
+        // 縱軸跟著目前顯示的時間區段，取區段內最高、最低點再各留 5% 空間
+        min: (v) => Math.floor(v.min * 0.95 / 100) * 100, max: (v) => Math.ceil(v.max * 1.05 / 100) * 100,
+        axisLabel: { formatter: (v) => Math.round(v).toLocaleString() },
+      },
       { type: 'value', min: 0, max: 100, gridIndex: 1, name: '溫度／%', interval: 20, splitLine: { lineStyle: { color: '#eee' } } },
     ],
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1], startValue: startIdx },
-      { type: 'slider', xAxisIndex: [0, 1], startValue: startIdx, bottom: 8, height: 36, brushSelect: false },
+      { type: 'inside', xAxisIndex: [0, 1], startValue: startIdx, filterMode: 'filter' },
+      { type: 'slider', xAxisIndex: [0, 1], startValue: startIdx, bottom: 8, height: 36, brushSelect: false, filterMode: 'filter' },
     ],
     series: [
       { name: '加權指數', type: 'line', data: W.map((w) => w.ix), showSymbol: false, lineStyle: { width: 1.5, color: '#334155' } },
