@@ -1,10 +1,10 @@
 // 盈再表比對清單：依 golden.js 的原站數字，逐檔跑本站計算並列出差距
-import { GOLDEN } from './golden.js?v=202612071354';
-import { loadTW } from './data-tw.js?v=202612071354';
-import { loadUS } from './data-us.js?v=202612071354';
-import { buildYrz } from './yrz.js?v=202612071354';
-import { attachTwUnusual } from './twxbrl.js?v=202612071354';
-import { idb, cacheKey } from './store.js?v=202612071354';
+import { GOLDEN } from './golden.js?v=202612071413';
+import { loadTW } from './data-tw.js?v=202612071413';
+import { loadUS } from './data-us.js?v=202612071413';
+import { buildYrz } from './yrz.js?v=202612071413';
+import { attachTwUnusual } from './twxbrl.js?v=202612071413';
+import { idb, cacheKey } from './store.js?v=202612071413';
 
 const $ = (s) => document.querySelector(s);
 const LAST = 'yrzCompareLast';
