@@ -51,9 +51,9 @@ export async function renderThermo(el, onPick) {
   // 加權指數縱軸：跟著目前顯示的時間區段，取區段內最高、最低點再各留 5% 空間（等距／對數可切換）
   function yAxisIx(type) {
     return {
-      type, scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } }, logBase: 10,
+      type, scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } }, logBase: 1.25, // 對數刻度每格約 ×1.25，避免只剩上下兩個刻度
       min: (v) => Math.floor(v.min * 0.95 / 100) * 100, max: (v) => Math.ceil(v.max * 1.05 / 100) * 100,
-      axisLabel: { formatter: (v) => Math.round(v).toLocaleString() },
+      axisLabel: { formatter: (v) => (type === 'log' ? Math.round(v / 100) * 100 : Math.round(v)).toLocaleString() },
     };
   }
   chart.setOption({
