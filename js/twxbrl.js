@@ -3,8 +3,8 @@
 //          ＋什項支出＋其他利益及損失（其他）＋停業單位損益
 // 資料來源：公開資訊觀測站 XBRL 財報（透過 Worker 的 /mops/xbrl，每檔約抓 4 份，Worker 與瀏覽器都長期暫存）
 // 用原站 10 檔驗算：1216、2317、2412、3147、1402、2330 近兩年的扣除金額和原站完全一致（2026-12-03）
-import { CONFIG } from './config.js?v=202612031154';
-import { idb } from './store.js?v=202612031154';
+import { CONFIG } from './config.js?v=202612070503';
+import { idb } from './store.js?v=202612070503';
 
 export const UNUSUAL_CODES = ['N7110', 'N7190', 'N7210', 'N7215', 'N7225', 'N7228', 'N7229', 'N7590', 'N7600', '8100'];
 const VER = 'xbrl1';
