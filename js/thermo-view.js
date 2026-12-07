@@ -27,11 +27,13 @@ export async function renderThermo(el, onPick) {
   const last = W[W.length - 1];
   const approx = d.approxBefore ? `${d.approxBefore} 年以前的常利用近似法（觀測站 XBRL 財報從 2013 年起才有，且每檔建檔範圍不同），僅供參考。` : '';
   const building = d.built < d.pool ? `<p class="muted">歷史資料建檔中：已建 ${d.built}／${d.pool} 檔（候選池＝目前市值前 ${d.pool} 名），建完前溫度只代表已建的股票。</p>` : '';
+  const note = el.parentElement && el.parentElement.querySelector('.thermo-note');
+  if (note) note.innerHTML = building;
   el.innerHTML = `
     <section class="report thermo">
       <h2>大盤盈再表溫度計 <small class="muted">台股 每週｜當時市值前 ${d.top} 名</small></h2>
-      ${building}
-      <div class="thermo-now">${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　大盤預期年報酬 ${last.er}%` : ''}</div>
+      ${note ? '' : building}
+      <div class="thermo-now"><span class="thermo-scale">加權指數刻度：<button type="button" data-scale="value" class="on">等距</button><button type="button" data-scale="log">對數</button></span>${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　大盤預期年報酬 ${last.er}%` : ''}</div>
       <div class="thermo-chart"></div>
       <div class="thermo-pick muted">點圖上任一週，下面會列出那一週低於淑價、高於貴價的股票。</div>
       <details class="muted"><summary>溫度怎麼算</summary>
@@ -46,6 +48,14 @@ export async function renderThermo(el, onPick) {
   const dates = W.map((w) => w.d);
   const startIdx = Math.max(0, W.findIndex((w) => w.d >= `${+last.d.slice(0, 4) - 3}${last.d.slice(4)}`));
   const apY = d.approxBefore ? `${d.approxBefore}-01-01` : null;
+  // 加權指數縱軸：跟著目前顯示的時間區段，取區段內最高、最低點再各留 5% 空間（等距／對數可切換）
+  function yAxisIx(type) {
+    return {
+      type, scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } }, logBase: 10,
+      min: (v) => Math.floor(v.min * 0.95 / 100) * 100, max: (v) => Math.ceil(v.max * 1.05 / 100) * 100,
+      axisLabel: { formatter: (v) => Math.round(v).toLocaleString() },
+    };
+  }
   chart.setOption({
     animation: false,
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
@@ -58,18 +68,13 @@ export async function renderThermo(el, onPick) {
       },
     },
     legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %'] },
-    grid: [{ left: 60, right: 50, top: 30, height: '45%' }, { left: 60, right: 50, top: '56%', height: '28%' }],
+    grid: [{ left: 60, right: 50, top: 30, height: 324 }, { left: 60, right: 50, top: 394, height: 179 }],
     xAxis: [
       { type: 'category', data: dates, boundaryGap: false, axisLabel: { show: false } },
       { type: 'category', data: dates, boundaryGap: false, gridIndex: 1 },
     ],
     yAxis: [
-      {
-        type: 'value', scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } },
-        // 縱軸跟著目前顯示的時間區段，取區段內最高、最低點再各留 5% 空間
-        min: (v) => Math.floor(v.min * 0.95 / 100) * 100, max: (v) => Math.ceil(v.max * 1.05 / 100) * 100,
-        axisLabel: { formatter: (v) => Math.round(v).toLocaleString() },
-      },
+      yAxisIx('value'),
       { type: 'value', min: 0, max: 100, gridIndex: 1, name: '溫度／%', interval: 20, splitLine: { lineStyle: { color: '#eee' } } },
     ],
     dataZoom: [
@@ -86,6 +91,10 @@ export async function renderThermo(el, onPick) {
       { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, lineStyle: { width: 1, color: '#dc2626' } },
     ],
   });
+  el.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => {
+    el.querySelectorAll('[data-scale]').forEach((x) => x.classList.toggle('on', x === b));
+    chart.setOption({ yAxis: [yAxisIx(b.dataset.scale), {}] });
+  }));
   const pick = el.querySelector('.thermo-pick');
   const list = (ids) => (ids.length ? ids.map((id) => `<a href="#" data-pick="${esc(id)}">${esc(id)} ${esc(d.names[id] || '')}</a>`).join('、') : '無');
   chart.getZr().on('click', (p) => {
