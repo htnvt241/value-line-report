@@ -2,8 +2,8 @@
 // 來源：Yahoo Finance 英文 Description → 在瀏覽器用 Google 翻譯成繁體中文；
 //       台股另加公開資訊觀測站「公司基本資料」（產業別、主要經營業務、成立日期、地址、董事長、總經理）。
 // 抓到後存在瀏覽器 30 天；只在使用者點開 Profile 分頁時才抓，避免一次大量查詢。
-import { CONFIG } from './config.js?v=202612070524';
-import { idb } from './store.js?v=202612070524';
+import { CONFIG } from './config.js?v=202612071354';
+import { idb } from './store.js?v=202612071354';
 
 const TTL = 30 * 86400000;
 const W = () => CONFIG.WORKER_URL.replace(/\/$/, '');

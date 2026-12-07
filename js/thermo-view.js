@@ -26,7 +26,8 @@ export async function renderThermo(el, onPick) {
   const W = d.weeks.filter((w) => w.ix != null);
   const last = W[W.length - 1];
   const approx = d.approxBefore ? `${d.approxBefore} 年以前的常利用近似法（觀測站 XBRL 財報從 2013 年起才有，且每檔建檔範圍不同），僅供參考。` : '';
-  const building = d.built < d.pool ? `<p class="muted">歷史資料建檔中：已建 ${d.built}／${d.pool} 檔（候選池＝目前市值前 ${d.pool} 名），建完前溫度只代表已建的股票。</p>` : '';
+  const building = (d.tried ?? d.built) < d.pool ? `<p class="muted">歷史資料建檔中：已建 ${d.built}／${d.pool} 檔（候選池＝目前市值前 ${d.pool} 名），建完前溫度只代表已建的股票。</p>` : '';
+  const skipped = d.tried != null && d.tried > d.built ? `另有 ${d.tried - d.built} 檔因上市時間太短（盈再表需要多年財報）、長期虧損等原因算不出淑價貴價，不計入溫度。` : '';
   const note = el.parentElement && el.parentElement.querySelector('.thermo-note');
   if (note) note.innerHTML = building;
   el.innerHTML = `
@@ -39,7 +40,7 @@ export async function renderThermo(el, onPick) {
       <details class="muted"><summary>溫度怎麼算</summary>
         <p>每檔股票先算股價在自己淑價～貴價之間的位置（淑價＝0、貴價＝1，用對數尺度），再看這個位置在它自己過去 8 年（至少 2 年）裡排第幾（百分位，只用當時以前的資料）。溫度＝當週市值前 ${d.top} 名股票百分位的中位數：0 最冷（大多數股票都在自己歷史上最便宜的位置）、100 最熱。這樣長年都在淑價之上（或貴價之下）的股票，也能依「比它自己平常貴或便宜」來判斷。</p>
         <p>低於淑價／高於貴價：當週股價 ≤ 淑價、≥ 貴價的家數比例。大盤預期年報酬：各檔預期報酬依市值加權平均（IRR 法的股票用淑價、貴價推估）。${approx}</p>
-        <p>候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
+        <p>${skipped}候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
       </details>
     </section>`;
   const box = el.querySelector('.thermo-chart');
