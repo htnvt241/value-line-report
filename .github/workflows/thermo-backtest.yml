@@ -1,0 +1,27 @@
+# 大盤溫度計回測：每年 1 月 15 日自動執行一次（也可手動），更新 data/thermo-advice.json（網站「應用建議」）。不用 FinMind 額度。
+name: thermo-backtest
+on:
+  schedule:
+    - cron: '7 2 15 1 *'
+  workflow_dispatch:
+concurrency: { group: thermo-backtest, cancel-in-progress: false }
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: 回測
+        run: node tools/batch/thermo-backtest.mjs
+      - name: 存檔
+        run: |
+          git config user.name "thermo-backtest bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/thermo-advice.json
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "大盤溫度計年度回測 $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

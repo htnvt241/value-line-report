@@ -1,0 +1,73 @@
+// 大盤溫度計回測（每年一次，也可手動執行）：讀 data/thermo-index.json，
+// 依溫度分組看「之後 26 週、52 週」加權指數的報酬，產生應用建議，寫到 data/thermo-advice.json。
+// 不抓任何外部資料（不用 FinMind 額度）。
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const IN = path.join(ROOT, 'data/thermo-index.json');
+const OUT = path.join(ROOT, 'data/thermo-advice.json');
+const COLD = 25, HOT = 75; // 冷區、熱區門檻
+
+const idx = JSON.parse(fs.readFileSync(IN, 'utf8'));
+const W = idx.weeks.filter((w) => w.t != null && w.ix != null);
+if (W.length < 104) { console.log('有溫度的週數不到 2 年，先不回測'); process.exit(0); }
+
+const pct = (x) => Math.round(x * 1000) / 10;
+const years = (Date.parse(W[W.length - 1].d) - Date.parse(W[0].d)) / (365.25 * 86400000);
+const groups = [
+  { key: 'cold', label: `低於 ${COLD}`, f: (t) => t < COLD },
+  { key: 'mid1', label: `${COLD}～50`, f: (t) => t >= COLD && t < 50 },
+  { key: 'mid2', label: `50～${HOT}`, f: (t) => t >= 50 && t < HOT },
+  { key: 'mid', label: `${COLD}～${HOT}`, f: (t) => t >= COLD && t < HOT },
+  { key: 'hot', label: `${HOT} 以上`, f: (t) => t >= HOT },
+  { key: 'all', label: '全部', f: () => true },
+];
+// 連續的冷／熱週算成「一段」（中間斷開超過 8 週才算新的一段）
+function episodes(f) {
+  const out = []; let last = -99;
+  W.forEach((w, i) => { if (!f(w.t)) return; if (i - last > 8) out.push({ from: w.d, to: w.d, min: w.t, max: w.t }); const e = out[out.length - 1]; e.to = w.d; e.min = Math.min(e.min, w.t); e.max = Math.max(e.max, w.t); last = i; });
+  return out;
+}
+const stats = {};
+for (const H of [26, 52]) {
+  stats[H] = {};
+  for (const g of groups) {
+    const r = [];
+    for (let i = 0; i + H < W.length; i++) if (g.f(W[i].t)) r.push(W[i + H].ix / W[i].ix - 1);
+    stats[H][g.key] = r.length ? { label: g.label, weeks: r.length, avg: pct(r.reduce((a, x) => a + x, 0) / r.length), up: Math.round(r.filter((x) => x > 0).length / r.length * 100), worst: pct(Math.min(...r)) } : { label: g.label, weeks: 0 };
+  }
+}
+const coldEp = episodes((t) => t < COLD), hotEp = episodes((t) => t >= HOT);
+const y = stats[52], all = y.all;
+
+// ===== 依數字產生建議（規則固定，數字每年更新） =====
+const advice = [];
+const c = y.cold, h = y.hot, m = y.mid;
+if (!c.weeks) advice.push(`溫度低於 ${COLD}：這段期間還沒出現過，無法判斷。`);
+else if (c.up >= all.up + 10 || c.avg >= all.avg + 5) advice.push(`溫度低於 ${COLD}：歷史上是相對好的進場時機。之後一年加權指數平均 ${c.avg >= 0 ? '+' : ''}${c.avg}%、上漲機率 ${c.up}%（全部期間平均 ${all.avg >= 0 ? '+' : ''}${all.avg}%、${all.up}%）。`);
+else advice.push(`溫度低於 ${COLD}：之後一年平均 ${c.avg}%、上漲機率 ${c.up}%，沒有明顯優於全部期間（${all.avg}%、${all.up}%），不宜單獨當成進場訊號。`);
+if (!h.weeks) advice.push(`溫度 ${HOT} 以上：這段期間還沒出現過，無法判斷。`);
+else if (h.avg <= all.avg - 10 || h.up <= all.up - 10) advice.push(`溫度 ${HOT} 以上：之後一年的報酬明顯變差，適合提高警覺（例如不追高、檢查持股是否已高於貴價）。之後一年平均 ${h.avg >= 0 ? '+' : ''}${h.avg}%、上漲機率 ${h.up}%。`);
+else advice.push(`溫度 ${HOT} 以上：之後一年平均 ${h.avg}%、上漲機率 ${h.up}%，和全部期間差別不大，偏熱不代表一定會跌。`);
+if (m.weeks) {
+  const d1 = y.mid1, d2 = y.mid2;
+  const flat = d1.weeks && d2.weeks && Math.abs(d1.avg - d2.avg) < 8 && Math.abs(d1.up - d2.up) < 10;
+  advice.push(flat
+    ? `溫度 ${COLD}～${HOT}：看不出差別（${d1.label} 一年後平均 ${d1.avg}%、${d2.label} 平均 ${d2.avg}%），不必太在意數字高低。`
+    : `溫度 ${COLD}～${HOT}：${d1.label} 一年後平均 ${d1.avg}%、上漲 ${d1.up}%；${d2.label} 平均 ${d2.avg}%、上漲 ${d2.up}%，可作為次要參考。`);
+}
+const notes = [];
+if (years < 15) notes.push(`有溫度的資料只有約 ${years.toFixed(1)} 年（${W[0].d} 起），樣本還少。`);
+if (coldEp.length < 3) notes.push(`溫度低於 ${COLD} 只出現過 ${coldEp.length} 段（${coldEp.map((e) => e.from.slice(0, 7)).join('、') || '無'}），結論可能隨新資料改變。`);
+if (hotEp.length < 3) notes.push(`溫度 ${HOT} 以上只出現過 ${hotEp.length} 段（${hotEp.map((e) => e.from.slice(0, 7)).join('、') || '無'}）。`);
+const ixChg = W[W.length - 1].ix / W[0].ix - 1;
+if (ixChg > 1) notes.push(`這段期間加權指數上漲 ${Math.round(ixChg * 100)}%，大多是多頭，各組報酬都偏高。`);
+notes.push('溫度是「整體貴不貴」的參考，不是精準的買賣訊號；個股仍以各自的淑價、貴價為準。');
+
+const out = {
+  date: new Date().toISOString().slice(0, 10), from: W[0].d, to: W[W.length - 1].d, years: +years.toFixed(1),
+  stocks: idx.built, cold: COLD, hot: HOT, stats, coldEpisodes: coldEp, hotEpisodes: hotEp, advice, notes,
+};
+fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
+console.log(`回測完成（${out.date}）：${out.from}～${out.to}，${out.years} 年\n` + advice.join('\n') + '\n注意：\n' + notes.join('\n'));

@@ -12,11 +12,28 @@ function loadECharts() {
   });
 }
 
+// 「應用建議」：每年由 thermo-backtest 批次回測後更新 data/thermo-advice.json
+function adviceHTML(a) {
+  if (!a) return '<details class="muted"><summary>應用建議</summary><p>回測結果還沒產生。</p></details>';
+  const sg = (v) => (v > 0 ? '+' : '') + v + '%';
+  const row = (k) => { const x = a.stats[52][k], z = a.stats[26][k]; return x && x.weeks ? `<tr><td>${esc(x.label)}</td><td>${x.weeks}</td><td>${sg(z.avg)}</td><td>${z.up}%</td><td>${sg(x.avg)}</td><td>${x.up}%</td><td>${sg(x.worst)}</td></tr>` : ''; };
+  return `<details class="muted thermo-advice"><summary>應用建議</summary>
+    <p>分析日期：<b>${esc(a.date)}</b>（資料 ${esc(a.from)}～${esc(a.to)}，約 ${a.years} 年，${a.stocks} 檔；每年 1 月自動重新回測一次）</p>
+    <ul>${a.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    <p>注意事項：</p>
+    <ul>${a.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    <table class="thermo-bt"><thead><tr><th>當週溫度</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead>
+      <tbody>${['cold', 'mid1', 'mid2', 'hot', 'all'].map(row).join('')}</tbody></table>
+    <p>「週數」是可以算出一年後報酬的週數；報酬是加權指數（不含股利）的漲跌。僅供研究參考，不構成投資建議。</p>
+  </details>`;
+}
+
 export async function renderThermo(el, onPick) {
   el.innerHTML = '<p class="muted pad">讀取大盤溫度計中…</p>';
-  let d;
+  let d, adv = null;
   try {
-    const [r] = await Promise.all([fetch(`data/thermo-index.json?t=${Date.now()}`), loadECharts()]);
+    const [r, ra] = await Promise.all([fetch(`data/thermo-index.json?t=${Date.now()}`), fetch(`data/thermo-advice.json?t=${Date.now()}`).catch(() => null), loadECharts()]);
+    adv = ra && ra.ok ? await ra.json().catch(() => null) : null;
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     d = await r.json();
   } catch (e) {
@@ -42,6 +59,7 @@ export async function renderThermo(el, onPick) {
         <p>低於淑價／高於貴價：當週股價 ≤ 淑價、≥ 貴價的家數比例。大盤預期年報酬：各檔預期報酬依市值加權平均（IRR 法的股票用淑價、貴價推估）。${approx}</p>
         <p>${skipped}候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
       </details>
+      ${adviceHTML(adv)}
     </section>`;
   const box = el.querySelector('.thermo-chart');
   if (chart) chart.dispose();
