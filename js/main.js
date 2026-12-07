@@ -1,19 +1,19 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612070503';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612070503';
-import { buildYrz, historySteps } from './yrz.js?v=202612070503';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612070503';
-import { loadProfile, profileHTML } from './profile.js?v=202612070503';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612070503';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612070503';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612070503';
-import { score } from './scoring.js?v=202612070503';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612070503';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612070503';
-import { renderThermo } from './thermo-view.js?v=202612070503';
-import { renderAlerts } from './alerts-view.js?v=202612070503';
-import { attachTwUnusual } from './twxbrl.js?v=202612070503';
-import { attachSuggest } from './suggest.js?v=202612070503';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612070503';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612070522';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612070522';
+import { buildYrz, historySteps } from './yrz.js?v=202612070522';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612070522';
+import { loadProfile, profileHTML } from './profile.js?v=202612070522';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612070522';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612070522';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612070522';
+import { score } from './scoring.js?v=202612070522';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612070522';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612070522';
+import { renderThermo } from './thermo-view.js?v=202612070522';
+import { renderAlerts } from './alerts-view.js?v=202612070522';
+import { attachTwUnusual } from './twxbrl.js?v=202612070522';
+import { attachSuggest } from './suggest.js?v=202612070522';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612070522';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -225,7 +225,7 @@ async function renderList(page) {
   document.body.classList.toggle('thermo-wide', yPanel === 'thermo');
   if (yPanel === 'thermo') {
     document.title = '大盤溫度計｜盈再表';
-    $('#out').innerHTML = panelBar() + '<div class="thermo-slot"></div>';
+    $('#out').innerHTML = panelBar() + '<div class="thermo-note muted"></div><div class="thermo-slot"></div>';
     bindPanelBar();
     renderThermo($('#out .thermo-slot'), (id) => { yPanel = 'list'; const u = new URL(location); u.searchParams.delete('p'); history.replaceState(null, '', u); $('#ticker').value = id; run(id); });
     return;

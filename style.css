@@ -300,7 +300,15 @@ body.view-yrz main { max-width: 1410px; }
 .thermo { padding: 12px 16px; }
 .thermo-now { margin: 6px 0 4px; font-size: 15px; }
 .thermo-now .ok { color: #2563eb; } .thermo-now .bad { color: #dc2626; }
-.thermo-chart { width: 100%; height: 640px; }
+.thermo-chart { width: 100%; height: 676px; }
+.thermo-note { margin: 2px 0 8px; font-size: 14px; }
+.thermo-note p { margin: 0; }
+.thermo-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.thermo-scale { order: 2; margin-left: auto; font-size: 13px; color: var(--muted); }
+.thermo-scale button { padding: 2px 10px; font-size: 13px; background: #fff; color: #1e293b; border: 1px solid #cbd5e1; border-radius: 0; }
+.thermo-scale button:first-of-type { border-radius: 5px 0 0 5px; }
+.thermo-scale button:last-of-type { border-radius: 0 5px 5px 0; border-left: 0; }
+.thermo-scale button.on { background: #1e40af; color: #fff; border-color: #1e40af; }
 .thermo-pick { margin: 8px 0; line-height: 1.8; }
 .thermo-pick .ok { color: #15803d; } .thermo-pick .bad { color: #dc2626; }
 body.thermo-wide main { max-width: none; padding-left: 32px; padding-right: 32px; }
