@@ -1,19 +1,20 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612071413';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612071413';
-import { buildYrz, historySteps } from './yrz.js?v=202612071413';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612071413';
-import { loadProfile, profileHTML } from './profile.js?v=202612071413';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612071413';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612071413';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612071413';
-import { score } from './scoring.js?v=202612071413';
-import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612071413';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612071413';
-import { renderThermo } from './thermo-view.js?v=202612071413';
-import { renderAlerts } from './alerts-view.js?v=202612071413';
-import { attachTwUnusual } from './twxbrl.js?v=202612071413';
-import { attachSuggest } from './suggest.js?v=202612071413';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612071413';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612080945';
+import { issuedShares, splitMismatch } from './twsplit.js?v=202612080945';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612080945';
+import { buildYrz, historySteps } from './yrz.js?v=202612080945';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612080945';
+import { loadProfile, profileHTML } from './profile.js?v=202612080945';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612080945';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612080945';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612080945';
+import { score } from './scoring.js?v=202612080945';
+import { annualHTML, quarterlyHTML, scoreHTML } from './render.js?v=202612080945';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612080945';
+import { renderThermo } from './thermo-view.js?v=202612080945';
+import { renderAlerts } from './alerts-view.js?v=202612080945';
+import { attachTwUnusual } from './twxbrl.js?v=202612080945';
+import { attachSuggest } from './suggest.js?v=202612080945';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612080945';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -55,6 +56,8 @@ const loaderFor = (mk, id) => () => (mk === 'TW' ? loadTW(id, store('finmindToke
 async function cachedLoad(mk, id, loader, force) {
   const o = await readCache(mk, id);
   const now = Date.now();
+  // 台股分割（面額變更）後，舊暫存的股數不對 → 只有這幾檔要整包重抓
+  if (mk === 'TW' && o && o.d && splitMismatch((o.d.quarters.slice(-1)[0] || {}).shares, await issuedShares(id))) force = true;
   if (!force && o && o.d) {
     const age = now - o.t;
     if (now - (o.c || o.t) < CACHE_HOURS * 3600000) {

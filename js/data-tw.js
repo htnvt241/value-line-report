@@ -1,6 +1,7 @@
 // 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
-import { CONFIG } from './config.js?v=202612071413';
-import { isNum, sum, addDays } from './util.js?v=202612071413';
+import { CONFIG } from './config.js?v=202612080945';
+import { isNum, sum, addDays } from './util.js?v=202612080945';
+import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612080945';
 
 export async function fm(dataset, id, start, token) {
   const u = new URL(CONFIG.FINMIND_URL);
@@ -41,10 +42,12 @@ const LT_KEYS = ['PropertyPlantAndEquipment', 'InvestmentAccountedForUsingEquity
   'NonCurrentFinancialAssetsAtFairvalueThroughProfitOrLoss', 'FinancialAssetsAtFairvalueThroughOtherComprehensiveIncomeNonCurrent',
   'FinancialAssetsAtAmortizedCostNonCurrent'];
 
-export async function loadTW(id, token) {
+// issued：已發行股數（批次直接傳入；網頁沒傳就讀 data/tw-shares.json）
+export async function loadTW(id, token, issued) {
   const y0 = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   const start = `${y0}-01-01`;
-  const [info, is, bs, cf, price, dv, mrev] = await Promise.all([
+  if (issued === undefined) issued = await issuedShares(id);
+  const [info, is, bs, cf, priceRaw, dvRaw, mrev] = await Promise.all([
     fm('TaiwanStockInfo', id, null, token),
     fm('TaiwanStockFinancialStatements', id, start, token),
     fm('TaiwanStockBalanceSheet', id, start, token),
@@ -96,7 +99,7 @@ export async function loadTW(id, token) {
       curL: pick(B, 'CurrentLiabilities'),
       cash: pick(B, 'CashAndCashEquivalents'),
       ltDebt: (pick(B, 'LongtermBorrowings') || 0) + (pick(B, 'BondsPayable') || 0),
-      shares: isNum(ordinary) ? ordinary / 10 : null, // 面額 10 元
+      shares: isNum(ordinary) ? ordinary / 10 : null, // 先當面額 10 元；面額不同的在下面 adjustQuarters 換算
       dps: null,
       // 盈再表用：長期投資＋固定資產（不動產廠房設備、權益法投資、非流動金融資產）
       ltAssets: sumAny(LT_KEYS.map((k) => pick(B, k))),
@@ -108,6 +111,21 @@ export async function loadTW(id, token) {
   for (const q of quarters) {
     if (!isNum(q.shares) && isNum(q.netIncome) && isNum(q.eps) && q.eps !== 0) q.shares = q.netIncome / q.eps;
   }
+
+  // 面額不是 10 元（股票分割）：股數、EPS、股價、股利都換成今天的面額（twsplit.js）
+  const sp = detectSplit(quarters, priceRaw.filter((p) => p.close > 0), issued);
+  adjustQuarters(quarters, sp);
+  const price = sp.splits.length ? priceRaw.map((p) => {
+    const f = splitFactor(sp.splits, p.date);
+    return f === 1 ? p : { ...p, close: p.close / f, max: p.max / f, min: p.min / f };
+  }) : priceRaw;
+  const exDate = (d) => [d.CashExDividendTradingDate, d.StockExDividendTradingDate, d.date].find((x) => /^\d{4}-\d\d-\d\d$/.test(x || '')) || '';
+  const dv = sp.splits.length ? dvRaw.map((d) => {
+    const f = splitFactor(sp.splits, exDate(d));
+    return { ...d, CashEarningsDistribution: (d.CashEarningsDistribution || 0) / f, CashStatutorySurplus: (d.CashStatutorySurplus || 0) / f };
+  }) : dvRaw;
+  // 除權當時的面額（股票股利 X 元＝每股配 X ÷ 面額 股）
+  const parAt = (date) => (10 / sp.k) * splitFactor(sp.splits, date);
 
   // 股利：依「股利所屬期間」歸到年度 / 季度
   const dpsFY = {}, dpsQ = {};
@@ -135,8 +153,8 @@ export async function loadTW(id, token) {
     const cd = /^\d{4}-\d\d-\d\d$/.test(d.CashExDividendTradingDate || '') ? d.CashExDividendTradingDate : null;
     const sd = /^\d{4}-\d\d-\d\d$/.test(d.StockExDividendTradingDate || '') ? d.StockExDividendTradingDate : null;
     if (cash > 0 && cd) divEvents.push({ date: cd, cash, ratio: 1 });
-    // 股票股利 X 元＝每股配 X/10 股
-    if (stk > 0 && sd) divEvents.push({ date: sd, cash: 0, ratio: 1 + stk / 10, stockDiv: stk });
+    // 股票股利 X 元＝每股配 X ÷ 面額 股（一般面額 10 元）
+    if (stk > 0 && sd) divEvents.push({ date: sd, cash: 0, ratio: 1 + stk / parAt(sd), stockDiv: stk });
   }
   divEvents.sort((a, b) => (a.date < b.date ? -1 : 1));
 
@@ -179,10 +197,10 @@ export async function loadTW(id, token) {
     industry: inf.industry_category || '', exchange: inf.type === 'tpex' ? '上櫃' : inf.type === 'twse' ? '上市' : (inf.type || ''),
     currency: 'TWD', moneyUnit: 'yi', // 金額以「億元」顯示
     price: last ? last.close : null, priceDate: last ? last.date : null,
-    monthly, quarters, annual, daily, divEvents, priceSplitAdjusted: false,
+    monthly, quarters, annual, daily, divEvents, priceSplitAdjusted: false, parK: sp.k, splits: sp.splits,
     lastDivDate: dv.map((d) => d.date).filter(Boolean).sort().pop() || null,
     monthRevenue: mrev.map((r) => ({ y: r.revenue_year, m: r.revenue_month, revenue: r.revenue })),
-    notes: ['資料來源：FinMind（台灣證交所 / 公開資訊觀測站）。', '淨利、EPS、每股淨值以「歸屬母公司業主」為準。', '股利依「股利所屬年度」歸類（例如 2025 年的盈餘在 2026 年發放，算在 2025 年）。'],
+    notes: ['資料來源：FinMind（台灣證交所 / 公開資訊觀測站）。', '淨利、EPS、每股淨值以「歸屬母公司業主」為準。', ...(sp.k !== 1 ? [`每股面額 ${10 / sp.k} 元（不是 10 元）；分割前的股價、EPS、股利已換算成目前面額。`] : []), '股利依「股利所屬年度」歸類（例如 2025 年的盈餘在 2026 年發放，算在 2025 年）。'],
   };
 }
 
@@ -198,7 +216,8 @@ export async function probeTW(stock, token) {
 // 補抓最近的股價
 export async function refreshTWPrice(stock, token) {
   const lastD = stock.daily.length ? stock.daily[stock.daily.length - 1][0] : addDays(new Date().toISOString().slice(0, 10), -30);
-  const rows = (await fm('TaiwanStockPrice', stock.ticker, addDays(lastD, -10), token)).filter((p) => p.close > 0);
+  const rows = (await fm('TaiwanStockPrice', stock.ticker, addDays(lastD, -10), token)).filter((p) => p.close > 0)
+    .map((p) => { const f = splitFactor(stock.splits, p.date); return f === 1 ? p : { ...p, close: p.close / f, max: p.max / f, min: p.min / f }; });
   if (!rows.length) return;
   const have = new Map(stock.daily.map((d, i) => [d[0], i]));
   for (const p of rows) {
