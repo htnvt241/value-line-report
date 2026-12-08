@@ -311,7 +311,6 @@ body.view-yrz main { max-width: 1474px; }
 .thermo-scale button.on { background: #1e40af; color: #fff; border-color: #1e40af; }
 .thermo-pick { margin: 8px 0; line-height: 1.8; }
 .thermo-pick .ok { color: #15803d; } .thermo-pick .bad { color: #dc2626; }
-body.thermo-wide main { max-width: none; padding-left: 32px; padding-right: 32px; }
 
 .thermo-advice ul { margin: 4px 0 8px; padding-left: 22px; line-height: 1.7; color: var(--ink); }
 .thermo-bt { border-collapse: collapse; font-size: 13px; margin: 6px 0; }
