@@ -241,8 +241,8 @@ table.ytbl.calc input { font: inherit; font-size: 12px; width: 120px; }
 @media (max-width: 1180px) { .yrz-grid { grid-template-columns: minmax(0, 1fr) 330px; } .yrz-side { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .yrz-grid { grid-template-columns: 1fr; } }
 
-/* 盈再表頁面加寬：股價圖框最寬約 791px（原 630px 的 1.25 倍）；右側兩欄寬度與圖高不變，螢幕不夠寬時自動縮 */
-body.view-yrz main { max-width: 1571px; }
+/* 盈再表頁面加寬：股價圖框最寬 694px（原 630px；125% 螢幕上約多 80 像素）；右側兩欄寬度與圖高不變，螢幕不夠寬時自動縮 */
+body.view-yrz main { max-width: 1474px; }
 
 /* ===== 盈再表清單（卡片＋分頁） ===== */
 .ylist { display: flex; flex-direction: column; gap: 12px; }
