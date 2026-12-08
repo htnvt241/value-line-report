@@ -46,8 +46,8 @@ const close = {};
 for (const x of src.twDay || []) close[x.Code] = num(x.ClosingPrice);
 for (const x of src.otcDay || []) close[x.SecuritiesCompanyCode] = num(x.Close);
 const pool = [];
-for (const b of src.twBasic || []) { const id = b['公司代號'], sh = num(b['已發行普通股數或TDR原股發行股數']); if (common(id) && close[id] && sh) pool.push({ id, name: String(b['公司簡稱']).replace(/\*$/, ''), mcap: close[id] * sh }); }
-for (const b of src.otcBasic || []) { const id = b.SecuritiesCompanyCode, sh = num(b.IssueShares); if (common(id) && close[id] && sh) pool.push({ id, name: String(b.CompanyAbbreviation).replace(/\*$/, ''), mcap: close[id] * sh }); }
+for (const b of src.twBasic || []) { const id = b['公司代號'], sh = num(b['已發行普通股數或TDR原股發行股數']); if (common(id) && close[id] && sh) pool.push({ id, sh, name: String(b['公司簡稱']).replace(/\*$/, ''), mcap: close[id] * sh }); }
+for (const b of src.otcBasic || []) { const id = b.SecuritiesCompanyCode, sh = num(b.IssueShares); if (common(id) && close[id] && sh) pool.push({ id, sh, name: String(b.CompanyAbbreviation).replace(/\*$/, ''), mcap: close[id] * sh }); }
 pool.sort((a, b) => b.mcap - a.mcap);
 const cand = pool.slice(0, POOL);
 
@@ -61,7 +61,7 @@ for (const x of todo.slice(0, BUDGET)) {
   if ((Date.now() - t0) / 60000 > MAX_MINUTES) { console.log(`已超過 ${MAX_MINUTES} 分鐘，其餘下次再建`); break; }
   const ts = Date.now();
   try {
-    const st = await loadTW(x.id, TOKEN);
+    const st = await loadTW(x.id, TOKEN, x.sh);
     await attachTwUnusual(st, 180000, true, 7);
     const steps = historySteps(st, START).filter((s) => s.cheap && s.pricey)
       .map((s) => [s.from, +s.cheap.toFixed(2), +s.pricey.toFixed(2), s.method === 'IRR' ? 1 : 0]);

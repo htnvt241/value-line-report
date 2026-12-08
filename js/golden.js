@@ -33,5 +33,6 @@ export const GOLDEN = [
   { t: '2915', cheap: 130, pricey: 382, exp: 13625, date: '2026-12-03' },
   { t: '2317', cheap: 127, pricey: 389, exp: 182341, date: '2026-12-03' },
   { t: '1101', cheap: 5.4, pricey: 16.5, exp: 4522, date: '2026-12-03' },
+  { t: '5904', cheap: 31.8, pricey: 80.6, exp: 3063, date: '2026-12-08', note: '2026/8 一拆十（面額 1 元）' },
   { t: '2002', na: true, exp: -1558, date: '2026-12-03', note: '原站 NA（預期常利為負）' },
 ];

@@ -15,6 +15,8 @@ const { loadTW } = await import(path.join(ROOT, 'js/data-tw.js'));
 const { attachTwUnusual } = await import(path.join(ROOT, 'js/twxbrl.js'));
 const { buildYrz, YRZ, historySteps } = await import(path.join(ROOT, 'js/yrz.js'));
 
+const { splitMismatch } = await import(path.join(ROOT, 'js/twsplit.js'));
+
 const TOP = +(process.env.TOP || 200);          // 到價清單看市值前幾名
 const UNIVERSE = +(process.env.UNIVERSE || 500); // 財報資料準備到前幾名（大盤溫度計的候選池）
 const TOKEN = process.env.FINMIND_TOKEN || '';
@@ -116,14 +118,23 @@ function expReturn(f, price) {
 
 // ===== 主流程 =====
 const all = await universe();
+// 全市場已發行股數：網站判斷面額（股票分割）用
+fs.writeFileSync(path.join(ROOT, 'data/tw-shares.json'), JSON.stringify(Object.fromEntries([...all].sort((a, b) => (a.id < b.id ? -1 : 1)).map((x) => [x.id, x.shares]))));
+// 上次算的股數和交易所差了面額倍數（剛分割）→ 舊的淑貴價不能用：優先重算，重算前不列入清單
+const splitBad = (x) => {
+  try { const s = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/thermo', `${x.id}.json`), 'utf8')).shares; return s.length > 0 && splitMismatch(s[s.length - 1][1], x.shares); }
+  catch { return false; }
+};
 const uni = all.slice(0, UNIVERSE);
 const fund = fs.existsSync(FUND) ? JSON.parse(fs.readFileSync(FUND, 'utf8')) : {};
 const today = new Date().toISOString().slice(0, 10);
 const age = (d) => (d ? (Date.parse(today) - Date.parse(d)) / 86400000 : Infinity);
 // 先補前 TOP 名，再補到 UNIVERSE；同一層內最舊的先算
 const hasThermo = (id) => fs.existsSync(path.join(ROOT, 'data/thermo', `${id}.json`));
-const todo = uni.filter((x) => !fund[x.id] || age(fund[x.id].updated) >= STALE_DAYS || (!fund[x.id].error && !hasThermo(x.id)))
-  .map((x) => ({ x, tier: x.rank <= TOP ? 0 : 1, age: age(fund[x.id] && fund[x.id].updated) }))
+const badIds = new Set(uni.filter(splitBad).map((x) => x.id));
+if (badIds.size) console.log('面額／股數變更，優先重算：' + [...badIds].join('、'));
+const todo = uni.filter((x) => !fund[x.id] || badIds.has(x.id) || age(fund[x.id].updated) >= STALE_DAYS || (!fund[x.id].error && !hasThermo(x.id)))
+  .map((x) => ({ x, tier: badIds.has(x.id) ? -1 : x.rank <= TOP ? 0 : 1, age: age(fund[x.id] && fund[x.id].updated) }))
   .sort((a, b) => a.tier - b.tier || (b.age === a.age ? 0 : b.age > a.age ? 1 : -1))
   .map((o) => o.x);
 // 大盤溫度計用：每季淑貴價（和個股圖歷史線相同）、每季股數、週收盤 → data/thermo/代號.json（同一份財報，不必再抓 FinMind）
@@ -155,7 +166,7 @@ for (const x of todo.slice(0, BUDGET)) {
   if ((Date.now() - t0) / 60000 > MAX_MINUTES) { console.log(`已超過 ${MAX_MINUTES} 分鐘，其餘下次再算`); break; }
   const ts = Date.now();
   try {
-    const stock = await loadTW(x.id, TOKEN);
+    const stock = await loadTW(x.id, TOKEN, x.shares);
     await attachTwUnusual(stock, 180000, true, 7); // 7 份年報＝14 年（溫度計的歷史淑貴價也要用）
     const y = buildYrz(stock, { price: x.close });
     const rec = { name: x.name, ...summarize(stock, y), xbrl: !!stock.twUnusual };
@@ -182,7 +193,7 @@ const buy = [], sell = [], near = [];
 let covered = 0;
 for (const x of all.slice(0, TOP)) {
   const f = fund[x.id];
-  if (!f || f.na || !f.cheap) continue;
+  if (!f || f.na || !f.cheap || splitBad(x)) continue;
   covered++;
   const ret = expReturn(f, x.close);
   const listedDays = x.listed ? (Date.parse(today) - Date.parse(x.listed)) / 86400000 : null;
@@ -210,7 +221,7 @@ const out = {
   priceDate: { 上市: (all.find((x) => x.market === '上市') || {}).date, 上櫃: (all.find((x) => x.market === '上櫃') || {}).date },
   top: TOP, covered, rule: RULE, staleSources: stale,
   buy, sell, near,
-  pending: all.slice(0, TOP).filter((x) => !fund[x.id] || (!fund[x.id].cheap && !fund[x.id].na)).map((x) => x.id),
+  pending: all.slice(0, TOP).filter((x) => !fund[x.id] || (!fund[x.id].cheap && !fund[x.id].na) || splitBad(x)).map((x) => x.id),
   na: all.slice(0, TOP).filter((x) => fund[x.id] && fund[x.id].na).map((x) => ({ id: x.id, name: x.name, reason: fund[x.id].reason })),
 };
 fs.writeFileSync(OUT, JSON.stringify(out, null, 1));

@@ -1,10 +1,11 @@
 // 盈再表比對清單：依 golden.js 的原站數字，逐檔跑本站計算並列出差距
-import { GOLDEN } from './golden.js?v=202612071413';
-import { loadTW } from './data-tw.js?v=202612071413';
-import { loadUS } from './data-us.js?v=202612071413';
-import { buildYrz } from './yrz.js?v=202612071413';
-import { attachTwUnusual } from './twxbrl.js?v=202612071413';
-import { idb, cacheKey } from './store.js?v=202612071413';
+import { GOLDEN } from './golden.js?v=202612080945';
+import { loadTW } from './data-tw.js?v=202612080945';
+import { loadUS } from './data-us.js?v=202612080945';
+import { buildYrz } from './yrz.js?v=202612080945';
+import { attachTwUnusual } from './twxbrl.js?v=202612080945';
+import { idb, cacheKey } from './store.js?v=202612080945';
+import { issuedShares, splitMismatch } from './twsplit.js?v=202612080945';
 
 const $ = (s) => document.querySelector(s);
 const LAST = 'yrzCompareLast';
@@ -20,7 +21,8 @@ async function load(t, fresh) {
   const mk = /^\d/.test(t) ? 'TW' : 'US';
   if (!fresh) {
     const o = await idb.get('stocks', cacheKey(mk, t));
-    if (o && o.d && Date.now() - o.t < CACHE_OK_DAYS * 86400000) { if (mk === 'TW') await attachTwUnusual(o.d); return { d: o.d, how: '暫存' }; }
+    const bad = mk === 'TW' && o && o.d && splitMismatch((o.d.quarters.slice(-1)[0] || {}).shares, await issuedShares(t));
+    if (o && o.d && !bad && Date.now() - o.t < CACHE_OK_DAYS * 86400000) { if (mk === 'TW') await attachTwUnusual(o.d); return { d: o.d, how: '暫存' }; }
   }
   const d = mk === 'TW' ? await loadTW(t, localStorage.getItem('finmindToken')) : await loadUS(t);
   if (mk === 'TW') await attachTwUnusual(d);
