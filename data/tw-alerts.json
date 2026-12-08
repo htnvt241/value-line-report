@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-08T09:46:46.492Z",
+ "generatedAt": "2026-12-08T11:20:50.135Z",
  "priceDate": {
   "上市": "2026-12-07",
   "上櫃": "2026-12-08"
@@ -738,24 +738,6 @@
    "industry": "水泥工業"
   },
   {
-   "id": "6531",
-   "name": "愛普",
-   "market": "上市",
-   "rank": 129,
-   "mcap": 897,
-   "close": 504,
-   "cheap": 110.16,
-   "pricey": 275.6,
-   "method": "IRR",
-   "ret": -0.0819,
-   "reinvest": 0.172,
-   "payMin": 0.785,
-   "profitT": 3299,
-   "roe": 0.157,
-   "lastQ": "2026Q3",
-   "industry": "半導體業"
-  },
-  {
    "id": "4958",
    "name": "臻鼎-KY",
    "market": "上市",
@@ -772,6 +754,24 @@
    "roe": 0.066,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
+  },
+  {
+   "id": "6531",
+   "name": "愛普",
+   "market": "上市",
+   "rank": 129,
+   "mcap": 897,
+   "close": 504,
+   "cheap": 123.65,
+   "pricey": 315.89,
+   "method": "IRR",
+   "ret": -0.0634,
+   "reinvest": 0.162,
+   "payMin": 0.589,
+   "profitT": 3292,
+   "roe": 0.169,
+   "lastQ": "2026Q3",
+   "industry": "半導體業"
   },
   {
    "id": "3374",
@@ -864,24 +864,6 @@
    "industry": "電子零組件業"
   },
   {
-   "id": "6415",
-   "name": "矽力*-KY",
-   "market": "上市",
-   "rank": 105,
-   "mcap": 1212,
-   "close": 310.5,
-   "cheap": 65.6,
-   "pricey": 200.67,
-   "method": "PER",
-   "ret": -0.0531,
-   "reinvest": 1.604,
-   "payMin": 0.307,
-   "profitT": 3003,
-   "roe": 0.07,
-   "lastQ": "2026Q3",
-   "industry": "半導體業"
-  },
-  {
    "id": "2395",
    "name": "研華",
    "market": "上市",
@@ -952,6 +934,24 @@
    "roe": 0.05,
    "lastQ": "2026Q3",
    "industry": "化學工業"
+  },
+  {
+   "id": "6415",
+   "name": "矽力*-KY",
+   "market": "上市",
+   "rank": 105,
+   "mcap": 1212,
+   "close": 310.5,
+   "cheap": 70.43,
+   "pricey": 215.43,
+   "method": "PER",
+   "ret": -0.0447,
+   "reinvest": 1.402,
+   "payMin": 0.294,
+   "profitT": 3938,
+   "roe": 0.075,
+   "lastQ": "2026Q3",
+   "industry": "半導體業"
   },
   {
    "id": "2360",
