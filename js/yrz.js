@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612080945';
+import { isNum, median, mean, addDays } from './util.js?v=202612081500';
 
 // ===== 參數（要調整改這裡） =====
 // 公式依洪瑞泰「盈再表」Excel（盈再表250702，美股／台股工作表 V2:AA20）逐格對照（2026-12-03）
@@ -156,8 +156,9 @@ export function buildYrz(stock, opts = {}) {
   const ttm = ttmOf(last4, 'ni');
   const lastShares = sharesOf(lastQ);
   const divs = stock.divEvents || [];
-  // 每股現金股利：某段期間內除息的加總
-  const cashBetween = (from, to) => divs.filter((d) => d.date > from && d.date <= to).reduce((a, d) => a + (d.cash || 0), 0);
+  // 每股現金股利：台股依發放日（還沒公布、或舊暫存沒有發放日時，用除息日＋30 天）；美股依除息日
+  const payDate = (d) => (stock.market === 'TW' ? d.pay || addDays(d.date, 30) : d.date);
+  const cashBetween = (from, to) => divs.filter((d) => payDate(d) > from && payDate(d) <= to).reduce((a, d) => a + (d.cash || 0), 0);
   const haveDivData = divs.length > 0 || (stock.market === 'US' && (stock.daily || []).length > 0);
 
   // 單一列
