@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-08T11:20:50.135Z",
+ "generatedAt": "2026-12-08T13:09:24.187Z",
  "priceDate": {
   "上市": "2026-12-07",
   "上櫃": "2026-12-08"
@@ -194,6 +194,24 @@
    "roe": 0.242,
    "lastQ": "2026Q3",
    "industry": "電腦及週邊設備業"
+  },
+  {
+   "id": "8299",
+   "name": "群聯",
+   "market": "上櫃",
+   "rank": 52,
+   "mcap": 3676,
+   "close": 1660,
+   "cheap": 1708.12,
+   "pricey": 5225.18,
+   "method": "PER",
+   "ret": 0.1541,
+   "reinvest": 0.159,
+   "payMin": 0.55,
+   "profitT": 75933,
+   "roe": 0.641,
+   "lastQ": "2026Q3",
+   "industry": "半導體業"
   }
  ],
  "sell": [
@@ -1486,27 +1504,6 @@
    "roe": 0.108,
    "lastQ": "2026Q3",
    "industry": "其他",
-   "fails": [
-    "配息率"
-   ]
-  },
-  {
-   "id": "8299",
-   "name": "群聯",
-   "market": "上櫃",
-   "rank": 52,
-   "mcap": 3676,
-   "close": 1660,
-   "cheap": 1708.12,
-   "pricey": 5225.18,
-   "method": "PER",
-   "ret": 0.1541,
-   "reinvest": 0.159,
-   "payMin": 0.331,
-   "profitT": 75933,
-   "roe": 0.641,
-   "lastQ": "2026Q3",
-   "industry": "半導體業",
    "fails": [
     "配息率"
    ]
