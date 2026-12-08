@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612080945';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612080945';
+import { fmt, isNum, addDays } from './util.js?v=202612081500';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612081500';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');

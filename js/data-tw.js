@@ -1,7 +1,7 @@
 // 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
-import { CONFIG } from './config.js?v=202612080945';
-import { isNum, sum, addDays } from './util.js?v=202612080945';
-import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612080945';
+import { CONFIG } from './config.js?v=202612081500';
+import { isNum, sum, addDays } from './util.js?v=202612081500';
+import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612081500';
 
 export async function fm(dataset, id, start, token) {
   const u = new URL(CONFIG.FINMIND_URL);
@@ -152,7 +152,9 @@ export async function loadTW(id, token, issued) {
     const stk = (d.StockEarningsDistribution || 0) + (d.StockStatutorySurplus || 0);
     const cd = /^\d{4}-\d\d-\d\d$/.test(d.CashExDividendTradingDate || '') ? d.CashExDividendTradingDate : null;
     const sd = /^\d{4}-\d\d-\d\d$/.test(d.StockExDividendTradingDate || '') ? d.StockExDividendTradingDate : null;
-    if (cash > 0 && cd) divEvents.push({ date: cd, cash, ratio: 1 });
+    // pay＝發放日：盈再表的配息率依發放日歸年度（和 Excel 現金流量表、原站一致）；還原股價仍用除息日 date
+    const pd = /^\d{4}-\d\d-\d\d$/.test(d.CashDividendPaymentDate || '') ? d.CashDividendPaymentDate : null;
+    if (cash > 0 && cd) divEvents.push({ date: cd, cash, ratio: 1, pay: pd });
     // 股票股利 X 元＝每股配 X ÷ 面額 股（一般面額 10 元）
     if (stk > 0 && sd) divEvents.push({ date: sd, cash: 0, ratio: 1 + stk / parAt(sd), stockDiv: stk });
   }
