@@ -104,6 +104,20 @@ for (const s of files) {
   }
   series[s.id] = new Map(rows.map((r) => [r.d.slice(0, 10), r]));
 }
+// 市場寬度：每檔每週是否站上自己的 40 週均線（約 200 日線）。用候選池全部有股價的股票（含算不出淑貴價的），每週取當時市值前 TOP 名
+const MA = 40;
+const breadth = {};
+for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json'))) {
+  const s = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
+  if (!s.w || s.w.length <= MA || !s.shares || !s.shares.length) continue;
+  const m = new Map(); let qi = -1, sum = 0;
+  s.w.forEach(([d, c], i) => {
+    sum += c; if (i >= MA) sum -= s.w[i - MA][1];
+    while (qi + 1 < s.shares.length && days(s.shares[qi + 1][0], d) >= 45) qi++;
+    if (i >= MA - 1 && qi >= 0) m.set(d, { mcap: c * s.shares[qi][1], ab: c > sum / MA });
+  });
+  breadth[s.id] = m;
+}
 // 週的日期：用台積電（或第一檔）的週收盤日期當基準
 const ref = files.find((s) => s.id === '2330') || files[0];
 const taiexRaw = await fm('TaiwanStockPrice', 'TAIEX', START, TOKEN).catch(() => []);
@@ -124,8 +138,11 @@ for (const [d] of ref ? ref.w : []) {
   const capSum = u.reduce((a, r) => a + r.mcap, 0);
   const er = u.reduce((a, r) => a + retOf(r.c, r.ch, r.pr) * r.mcap, 0) / capSum;
   const below = u.filter((r) => r.c <= r.ch), above = u.filter((r) => r.c >= r.pr);
+  const bu = []; for (const id in breadth) { const r = pick(breadth[id]); if (r) bu.push(r); }
+  bu.sort((a, b) => b.mcap - a.mcap); const bt = bu.slice(0, TOP);
+  const br = bt.length >= 100 ? +(bt.filter((r) => r.ab).length / bt.length * 100).toFixed(1) : null;
   weeks.push({
-    d, ix: pick(tx) ?? null, t: temp == null ? null : +temp.toFixed(1), n: u.length, np: pcts.length,
+    d, ix: pick(tx) ?? null, t: temp == null ? null : +temp.toFixed(1), br, n: u.length, np: pcts.length,
     b: +(below.length / u.length * 100).toFixed(1), a: +(above.length / u.length * 100).toFixed(1), er: +(er * 100).toFixed(2),
     bl: below.map((r) => r.id), al: above.map((r) => r.id),
   });
