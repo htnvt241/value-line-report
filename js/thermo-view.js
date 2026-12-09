@@ -20,11 +20,13 @@ function adviceHTML(a) {
   return `<details class="muted thermo-advice"><summary>應用建議</summary>
     <p>分析日期：<b>${esc(a.date)}</b>（資料 ${esc(a.from)}～${esc(a.to)}，約 ${a.years} 年，${a.stocks} 檔；每年 1 月自動重新回測一次）</p>
     <ul>${a.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    ${a.breadth ? `<p>市場寬度（站上 40 週線比例，資料 ${esc(a.breadth.from)} 起）：</p><ul>${a.breadth.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <p>注意事項：</p>
     <ul>${a.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <table class="thermo-bt"><thead><tr><th>當週溫度</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead>
       <tbody>${['cold', 'mid1', 'mid2', 'hot', 'all'].map(row).join('')}</tbody></table>
-    <p>「週數」是可以算出一年後報酬的週數；報酬是加權指數（不含股利）的漲跌。僅供研究參考，不構成投資建議。</p>
+    ${a.breadth ? `<table class="thermo-bt"><thead><tr><th>站上 40 週線</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead><tbody>${['low', 'b2', 'b3', 'b4', 'high', 'all'].map((k) => { const x = a.breadth.stats[52][k], z = a.breadth.stats[26][k]; return x && x.weeks ? `<tr><td>${esc(x.label)}</td><td>${z.weeks}</td><td>${sg(z.avg)}</td><td>${z.up}%</td><td>${sg(x.avg)}</td><td>${x.up}%</td><td>${sg(x.worst)}</td></tr>` : ''; }).join('')}</tbody></table>` : ''}
+    <p>「週數」是可以算出一年後報酬的週數（寬度表為半年後）；報酬是加權指數（不含股利）的漲跌。僅供研究參考，不構成投資建議。</p>
   </details>`;
 }
 
@@ -51,12 +53,13 @@ export async function renderThermo(el, onPick) {
     <section class="report thermo">
       <h2>大盤盈再表溫度計 <small class="muted">台股 每週｜當時市值前 ${d.top} 名</small></h2>
       ${note ? '' : building}
-      <div class="thermo-now"><span class="thermo-scale">加權指數刻度：<button type="button" data-scale="value" class="on">等距</button><button type="button" data-scale="log">對數</button></span>${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　大盤預期年報酬 ${last.er}%` : ''}</div>
+      <div class="thermo-now"><span class="thermo-scale">加權指數刻度：<button type="button" data-scale="value" class="on">等距</button><button type="button" data-scale="log">對數</button></span>${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　站上 40 週線 <b class="${last.br != null && last.br < 20 ? 'ok' : ''}">${last.br ?? '—'}%</b>　大盤預期年報酬 ${last.er}%` : ''}</div>
       <div class="thermo-chart"></div>
       <div class="thermo-pick muted">點圖上任一週，下面會列出那一週低於淑價、高於貴價的股票。</div>
       <details class="muted"><summary>溫度怎麼算</summary>
         <p>每檔股票先算股價在自己淑價～貴價之間的位置（淑價＝0、貴價＝1，用對數尺度），再看這個位置在它自己過去 8 年（至少 2 年）裡排第幾（百分位，只用當時以前的資料）。溫度＝當週市值前 ${d.top} 名股票百分位的中位數：0 最冷（大多數股票都在自己歷史上最便宜的位置）、100 最熱。這樣長年都在淑價之上（或貴價之下）的股票，也能依「比它自己平常貴或便宜」來判斷。</p>
         <p>低於淑價／高於貴價：當週股價 ≤ 淑價、≥ 貴價的家數比例。大盤預期年報酬：各檔預期報酬依市值加權平均（IRR 法的股票用淑價、貴價推估）。${approx}</p>
+        <p>站上 40 週線（市場寬度，紫色虛線）：當週市值前 ${d.top} 名股票中，股價高於自己 40 週均線（約 200 日線）的家數比例，含算不出淑貴價的股票。和估值無關，看的是「多少股票已經跌破長期趨勢」：比例極低代表幾乎所有股票都被賣過一輪，常是中線低點；加權指數接近高點、比例卻一路下滑，代表行情只靠少數權值股撐住。</p>
         <p>${skipped}候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
       </details>
       ${adviceHTML(adv)}
@@ -83,10 +86,10 @@ export async function renderThermo(el, onPick) {
       formatter: (ps) => {
         const w = W[ps[0].dataIndex];
         return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>加權指數：<b>${Math.round(w.ix).toLocaleString()}</b><br>溫度：<b>${w.t ?? '—'}</b><br>`
-          + `低於淑價：${w.b}%（${w.bl.length} 檔）<br>高於貴價：${w.a}%（${w.al.length} 檔）<br>大盤預期年報酬：${w.er}%<br>納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
+          + `低於淑價：${w.b}%（${w.bl.length} 檔）<br>高於貴價：${w.a}%（${w.al.length} 檔）<br>站上 40 週線：${w.br ?? '—'}%<br>大盤預期年報酬：${w.er}%<br>納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
       },
     },
-    legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %'] },
+    legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %', '站上40週線 %'] },
     grid: [{ left: 60, right: 50, top: 30, height: 324 }, { left: 60, right: 50, top: 394, height: 179 }],
     xAxis: [
       { type: 'category', data: dates, boundaryGap: false, axisLabel: { show: false } },
@@ -108,6 +111,7 @@ export async function renderThermo(el, onPick) {
       },
       { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b), showSymbol: false, lineStyle: { width: 1, color: '#16a34a' } },
       { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, lineStyle: { width: 1, color: '#dc2626' } },
+      { name: '站上40週線 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.br ?? null), showSymbol: false, lineStyle: { width: 1.5, color: '#7c3aed', type: 'dashed' } },
     ],
   });
   el.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => {
@@ -123,7 +127,7 @@ export async function renderThermo(el, onPick) {
     const idx = chart.convertFromPixel({ xAxisIndex: 0 }, pt)[0];
     const w = W[Math.max(0, Math.min(W.length - 1, Math.round(idx)))];
     if (!w) return;
-    pick.innerHTML = `<b>${w.d}</b>　溫度 ${w.t ?? '—'}<br><span class="ok">低於淑價（${w.bl.length}）：</span>${list(w.bl)}<br><span class="bad">高於貴價（${w.al.length}）：</span>${list(w.al)}`;
+    pick.innerHTML = `<b>${w.d}</b>　溫度 ${w.t ?? '—'}　站上 40 週線 ${w.br ?? '—'}%<br><span class="ok">低於淑價（${w.bl.length}）：</span>${list(w.bl)}<br><span class="bad">高於貴價（${w.al.length}）：</span>${list(w.al)}`;
     pick.querySelectorAll('[data-pick]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); onPick(a.dataset.pick); }));
   });
   window.addEventListener('resize', () => chart && chart.resize());

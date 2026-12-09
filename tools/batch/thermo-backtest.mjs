@@ -65,9 +65,44 @@ const ixChg = W[W.length - 1].ix / W[0].ix - 1;
 if (ixChg > 1) notes.push(`這段期間加權指數上漲 ${Math.round(ixChg * 100)}%，大多是多頭，各組報酬都偏高。`);
 notes.push('溫度是「整體貴不貴」的參考，不是精準的買賣訊號；個股仍以各自的淑價、貴價為準。');
 
+// ===== 市場寬度（站上 40 週線比例）：中線低點，主要看半年後 =====
+const BW = idx.weeks.filter((w) => w.br != null && w.ix != null);
+const LOWB = 20;
+const bGroups = [
+  { key: 'low', label: `低於 ${LOWB}%`, f: (b) => b < LOWB },
+  { key: 'b2', label: `${LOWB}～40%`, f: (b) => b >= LOWB && b < 40 },
+  { key: 'b3', label: '40～60%', f: (b) => b >= 40 && b < 60 },
+  { key: 'b4', label: '60～80%', f: (b) => b >= 60 && b < 80 },
+  { key: 'high', label: '80% 以上', f: (b) => b >= 80 },
+  { key: 'all', label: '全部', f: () => true },
+];
+const bStats = {};
+for (const H of [26, 52]) {
+  bStats[H] = {};
+  for (const g of bGroups) {
+    const r = [];
+    for (let i = 0; i + H < BW.length; i++) if (g.f(BW[i].br)) r.push(BW[i + H].ix / BW[i].ix - 1);
+    bStats[H][g.key] = r.length ? { label: g.label, weeks: r.length, avg: pct(r.reduce((a, x) => a + x, 0) / r.length), up: Math.round(r.filter((x) => x > 0).length / r.length * 100), worst: pct(Math.min(...r)) } : { label: g.label, weeks: 0 };
+  }
+}
+const lowEp = (() => { const out = []; let last = -99; BW.forEach((w, i) => { if (w.br >= LOWB) return; if (i - last > 8) out.push({ from: w.d, to: w.d, min: w.br }); const e = out[out.length - 1]; e.to = w.d; e.min = Math.min(e.min, w.br); last = i; }); return out; })();
+const bAdvice = [];
+{
+  const l = bStats[26].low, a = bStats[26].all, hi = bStats[26].high;
+  if (!l.weeks) bAdvice.push(`站上 40 週線的股票低於 ${LOWB}%：這段期間還沒出現過，無法判斷。`);
+  else if (l.up >= a.up + 10 || l.avg >= a.avg + 5) bAdvice.push(`站上 40 週線的股票低於 ${LOWB}%：代表幾乎所有股票都被賣過一輪，歷史上多是中線低點。之後半年加權指數平均 ${l.avg >= 0 ? '+' : ''}${l.avg}%、上漲機率 ${l.up}%（全部期間 ${a.avg >= 0 ? '+' : ''}${a.avg}%、${a.up}%）。出現過 ${lowEp.length} 段：${lowEp.map((e) => e.from.slice(0, 7)).join('、')}。`);
+  else bAdvice.push(`站上 40 週線的股票低於 ${LOWB}%：之後半年平均 ${l.avg}%、上漲機率 ${l.up}%，沒有明顯優於全部期間（${a.avg}%、${a.up}%）。`);
+  if (hi.weeks) bAdvice.push(hi.avg <= a.avg - 5 || hi.up <= a.up - 10
+    ? `站上 40 週線的股票 80% 以上：之後半年平均 ${hi.avg}%、上漲機率 ${hi.up}%，明顯變差，可作為過熱警訊。`
+    : `站上 40 週線的股票 80% 以上：之後半年並沒有明顯變差（平均 ${hi.avg}%、上漲機率 ${hi.up}%），寬度不適合用來抓高點。`);
+  bAdvice.push('寬度和溫度可以互相確認：溫度偏冷又遇到寬度低於 20%，是較強的低點訊號；加權指數接近高點、寬度卻一路下滑（多數股票已跌破長期均線），代表行情只靠少數權值股撐住，要提高警覺。');
+}
+
 const out = {
   date: new Date().toISOString().slice(0, 10), from: W[0].d, to: W[W.length - 1].d, years: +years.toFixed(1),
   stocks: idx.built, cold: COLD, hot: HOT, stats, coldEpisodes: coldEp, hotEpisodes: hotEp, advice, notes,
+  breadth: BW.length ? { from: BW[0].d, to: BW[BW.length - 1].d, low: LOWB, stats: bStats, lowEpisodes: lowEp, advice: bAdvice } : null,
 };
 fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
+console.log(bAdvice.join('\n'));
 console.log(`回測完成（${out.date}）：${out.from}～${out.to}，${out.years} 年\n` + advice.join('\n') + '\n注意：\n' + notes.join('\n'));

@@ -1,6 +1,6 @@
 // 盈再表：淑價／貴價估值引擎（只做計算，不碰畫面）
 // 方法出處：洪瑞泰 blog（mikeon88.blogspot.com）2018/08、2020/08 兩篇；細節見 Claude 專案文件「盈再表規格」
-import { isNum, median, mean, addDays } from './util.js?v=202612091458';
+import { isNum, median, mean, addDays } from './util.js?v=202612091312';
 
 // ===== 參數（要調整改這裡） =====
 // 公式依洪瑞泰「盈再表」Excel（盈再表250702，美股／台股工作表 V2:AA20）逐格對照（2026-12-03）
