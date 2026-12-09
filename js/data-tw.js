@@ -1,7 +1,7 @@
 // 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
-import { CONFIG } from './config.js?v=202612091316';
-import { isNum, sum, addDays } from './util.js?v=202612091316';
-import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612091316';
+import { CONFIG } from './config.js?v=202612091330';
+import { isNum, sum, addDays } from './util.js?v=202612091330';
+import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612091330';
 
 export async function fm(dataset, id, start, token) {
   const u = new URL(CONFIG.FINMIND_URL);
@@ -43,7 +43,8 @@ const LT_KEYS = ['PropertyPlantAndEquipment', 'InvestmentAccountedForUsingEquity
   'FinancialAssetsAtAmortizedCostNonCurrent'];
 
 // issued：已發行股數（批次直接傳入；網頁沒傳就讀 data/tw-shares.json）
-export async function loadTW(id, token, issued) {
+// opts.revStart：月營收從哪一天開始抓（批次用來抓長期歷史；網頁預設只抓近 2 年）
+export async function loadTW(id, token, issued, opts = {}) {
   const y0 = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   const start = `${y0}-01-01`;
   if (issued === undefined) issued = await issuedShares(id);
@@ -54,7 +55,7 @@ export async function loadTW(id, token, issued) {
     fm('TaiwanStockCashFlowsStatement', id, `${y0 - 1}-01-01`, token),
     fm('TaiwanStockPrice', id, start, token),
     fm('TaiwanStockDividend', id, start, token),
-    fm('TaiwanStockMonthRevenue', id, `${new Date().getFullYear() - 2}-01-01`, token),
+    fm('TaiwanStockMonthRevenue', id, opts.revStart || `${new Date().getFullYear() - 2}-01-01`, token),
   ]);
   if (!is.length) throw new Error(`找不到 ${id} 的財報資料。請確認代號正確（例如 2330）。ETF、權證沒有財報。`);
 

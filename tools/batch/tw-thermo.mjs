@@ -114,10 +114,28 @@ for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json'))) {
   s.w.forEach(([d, c], i) => {
     sum += c; if (i >= MA) sum -= s.w[i - MA][1];
     while (qi + 1 < s.shares.length && days(s.shares[qi + 1][0], d) >= 45) qi++;
-    if (i >= MA - 1 && qi >= 0) m.set(d, { mcap: c * s.shares[qi][1], ab: c > sum / MA });
+    if (i >= MA - 1 && qi >= 0) m.set(d, { id: s.id, mcap: c * s.shares[qi][1], ab: c > sum / MA });
   });
   breadth[s.id] = m;
 }
+// 月營收擴散指數：每檔每月判斷「近 3 個月營收年增率 > 近 12 個月營收年增率」（短期成長快過長期＝營收動能轉強）。
+// 月營收最晚次月 10 日公布，所以 Y 年 M 月的結果從次月 11 日起才能用（避免偷看未來）。
+const revMom = {}; // id → [[可用日期, 是否轉強], ...]（依日期排序）
+const ymAdd = (ym, k) => { let [y, m] = ym.split('-').map(Number); m += k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
+for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json'))) {
+  const s = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
+  if (!s.mr || s.mr.length < 24) continue;
+  const rv = new Map(s.mr);
+  const sum = (ym, n) => { let t = 0; for (let k = 0; k < n; k++) { const v = rv.get(ymAdd(ym, -k)); if (!(v > 0)) return null; t += v; } return t; };
+  const out = [];
+  for (const [ym] of s.mr) {
+    const r3 = sum(ym, 3), r3l = sum(ymAdd(ym, -12), 3), r12 = sum(ym, 12), r12l = sum(ymAdd(ym, -12), 12);
+    if (r3 == null || r3l == null || r12 == null || r12l == null) continue;
+    out.push([`${ymAdd(ym, 1)}-11`, r3 / r3l > r12 / r12l]);
+  }
+  if (out.length) revMom[s.id] = out;
+}
+const revAt = (arr, d) => { let lo = 0, hi = arr.length - 1, ans = null; while (lo <= hi) { const mid = (lo + hi) >> 1; if (arr[mid][0] <= d) { ans = arr[mid]; lo = mid + 1; } else hi = mid - 1; } return ans && days(ans[0], d) <= 70 ? ans[1] : null; };
 // 週的日期：用台積電（或第一檔）的週收盤日期當基準
 const ref = files.find((s) => s.id === '2330') || files[0];
 const taiexRaw = await fm('TaiwanStockPrice', 'TAIEX', START, TOKEN).catch(() => []);
@@ -141,8 +159,10 @@ for (const [d] of ref ? ref.w : []) {
   const bu = []; for (const id in breadth) { const r = pick(breadth[id]); if (r) bu.push(r); }
   bu.sort((a, b) => b.mcap - a.mcap); const bt = bu.slice(0, TOP);
   const br = bt.length >= 100 ? +(bt.filter((r) => r.ab).length / bt.length * 100).toFixed(1) : null;
+  const rvs = bt.map((r) => (revMom[r.id] ? revAt(revMom[r.id], d) : null)).filter((v) => v != null);
+  const rd = rvs.length >= 100 ? +(rvs.filter(Boolean).length / rvs.length * 100).toFixed(1) : null;
   weeks.push({
-    d, ix: pick(tx) ?? null, t: temp == null ? null : +temp.toFixed(1), br, n: u.length, np: pcts.length,
+    d, ix: pick(tx) ?? null, t: temp == null ? null : +temp.toFixed(1), br, rd, n: u.length, np: pcts.length,
     b: +(below.length / u.length * 100).toFixed(1), a: +(above.length / u.length * 100).toFixed(1), er: +(er * 100).toFixed(2),
     bl: below.map((r) => r.id), al: above.map((r) => r.id),
   });

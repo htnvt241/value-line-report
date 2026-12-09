@@ -154,9 +154,11 @@ function writeThermo(x, st) {
       .map((s) => [s.from, +s.cheap.toFixed(2), +s.pricey.toFixed(2), s.method === 'IRR' ? 1 : 0]);
     const shares = st.quarters.filter((q) => q.shares > 0).map((q) => [q.end, Math.round(q.shares)]);
     const xbrlFrom = st.twUnusual ? Math.min(...Object.keys(st.twUnusual).map((k) => +k.slice(0, 4))) : null;
+    // 月營收：[年月, 營收]，例如 ['2026-10', 123456789]
+    const mr = (st.monthRevenue || []).filter((r) => r.revenue > 0).map((r) => [`${r.y}-${String(r.m).padStart(2, '0')}`, r.revenue]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     const dir = path.join(ROOT, 'data/thermo');
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${x.id}.json`), JSON.stringify({ id: x.id, name: x.name, ind: st.industry || '', upd: today, xbrlFrom, steps, shares, w: weeklyOf(st.daily) }));
+    fs.writeFileSync(path.join(dir, `${x.id}.json`), JSON.stringify({ id: x.id, name: x.name, ind: st.industry || '', upd: today, xbrlFrom, steps, shares, w: weeklyOf(st.daily), mr }));
   } catch (e) { console.log(`${x.id} 溫度計資料失敗：${e.message}`); }
 }
 let done = 0, failed = [];
@@ -166,7 +168,7 @@ for (const x of todo.slice(0, BUDGET)) {
   if ((Date.now() - t0) / 60000 > MAX_MINUTES) { console.log(`已超過 ${MAX_MINUTES} 分鐘，其餘下次再算`); break; }
   const ts = Date.now();
   try {
-    const stock = await loadTW(x.id, TOKEN, x.shares);
+    const stock = await loadTW(x.id, TOKEN, x.shares, { revStart: '2013-01-01' }); // 月營收抓長期歷史（同一次呼叫，不多耗額度），給溫度計的營收擴散指數用
     await attachTwUnusual(stock, 180000, true, 7); // 7 份年報＝14 年（溫度計的歷史淑貴價也要用）
     const y = buildYrz(stock, { price: x.close });
     const rec = { name: x.name, ...summarize(stock, y), xbrl: !!stock.twUnusual };

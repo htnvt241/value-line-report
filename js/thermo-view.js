@@ -53,12 +53,13 @@ export async function renderThermo(el, onPick) {
     <section class="report thermo">
       <h2>大盤盈再表溫度計 <small class="muted">台股 每週｜當時市值前 ${d.top} 名</small></h2>
       ${note ? '' : building}
-      <div class="thermo-now"><span class="thermo-scale">加權指數刻度：<button type="button" data-scale="value" class="on">等距</button><button type="button" data-scale="log">對數</button></span>${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　站上 40 週線 <b class="${last.br != null && last.br < 20 ? 'ok' : ''}">${last.br ?? '—'}%</b>　大盤預期年報酬 ${last.er}%` : ''}</div>
+      <div class="thermo-now"><span class="thermo-scale">加權指數刻度：<button type="button" data-scale="value" class="on">等距</button><button type="button" data-scale="log">對數</button></span>${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　站上 40 週線 <b class="${last.br != null && last.br < 20 ? 'ok' : ''}">${last.br ?? '—'}%</b>　營收擴散 <b>${last.rd ?? '—'}%</b>　大盤預期年報酬 ${last.er}%` : ''}</div>
       <div class="thermo-chart"></div>
       <div class="thermo-pick muted">點圖上任一週，下面會列出那一週低於淑價、高於貴價的股票。</div>
       <details class="muted"><summary>溫度怎麼算</summary>
         <p>每檔股票先算股價在自己淑價～貴價之間的位置（淑價＝0、貴價＝1，用對數尺度），再看這個位置在它自己過去 8 年（至少 2 年）裡排第幾（百分位，只用當時以前的資料）。溫度＝當週市值前 ${d.top} 名股票百分位的中位數：0 最冷（大多數股票都在自己歷史上最便宜的位置）、100 最熱。這樣長年都在淑價之上（或貴價之下）的股票，也能依「比它自己平常貴或便宜」來判斷。</p>
         <p>低於淑價／高於貴價：當週股價 ≤ 淑價、≥ 貴價的家數比例。大盤預期年報酬：各檔預期報酬依市值加權平均（IRR 法的股票用淑價、貴價推估）。${approx}</p>
+        <p>營收擴散（最下方小圖）：當週市值前 ${d.top} 名中，「近 3 個月營收年增率」高於「近 12 個月營收年增率」的公司比例，也就是營收成長正在加速的公司占多少。高於 50% 代表多數公司景氣轉好、低於 50% 代表多數轉弱；看的是方向的轉折。月營收最晚次月 10 日公布，所以每月的結果從次月 11 日起才計入，不會偷看未來。</p>
         <p>站上 40 週線（市場寬度，紫色虛線）：當週市值前 ${d.top} 名股票中，股價高於自己 40 週均線（約 200 日線）的家數比例，含算不出淑貴價的股票。和估值無關，看的是「多少股票已經跌破長期趨勢」：比例極低代表幾乎所有股票都被賣過一輪，常是中線低點；加權指數接近高點、比例卻一路下滑，代表行情只靠少數權值股撐住。</p>
         <p>${skipped}候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
       </details>
@@ -78,30 +79,34 @@ export async function renderThermo(el, onPick) {
       axisLabel: { formatter: (v) => (type === 'log' ? Math.round(v / 100) * 100 : Math.round(v)).toLocaleString() },
     };
   }
+  const noRev = !W.some((w) => w.rd != null);
   chart.setOption({
     animation: false,
+    graphic: noRev ? [{ type: 'text', left: 'center', top: 650, style: { text: '營收擴散指數資料累積中（每檔股票每週更新一次，約一週後補齊）', fill: '#94a3b8', fontSize: 13 } }] : [],
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'cross' },
       formatter: (ps) => {
         const w = W[ps[0].dataIndex];
         return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>加權指數：<b>${Math.round(w.ix).toLocaleString()}</b><br>溫度：<b>${w.t ?? '—'}</b><br>`
-          + `低於淑價：${w.b}%（${w.bl.length} 檔）<br>高於貴價：${w.a}%（${w.al.length} 檔）<br>站上 40 週線：${w.br ?? '—'}%<br>大盤預期年報酬：${w.er}%<br>納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
+          + `低於淑價：${w.b}%（${w.bl.length} 檔）<br>高於貴價：${w.a}%（${w.al.length} 檔）<br>站上 40 週線：${w.br ?? '—'}%<br>營收擴散：${w.rd ?? '—'}%<br>大盤預期年報酬：${w.er}%<br>納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
       },
     },
-    legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %', '站上40週線 %'] },
-    grid: [{ left: 60, right: 50, top: 30, height: 324 }, { left: 60, right: 50, top: 394, height: 179 }],
+    legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %', '站上40週線 %', '營收擴散 %'] },
+    grid: [{ left: 60, right: 50, top: 30, height: 324 }, { left: 60, right: 50, top: 394, height: 179 }, { left: 60, right: 50, top: 608, height: 110 }],
     xAxis: [
       { type: 'category', data: dates, boundaryGap: false, axisLabel: { show: false } },
-      { type: 'category', data: dates, boundaryGap: false, gridIndex: 1 },
+      { type: 'category', data: dates, boundaryGap: false, gridIndex: 1, axisLabel: { show: false } },
+      { type: 'category', data: dates, boundaryGap: false, gridIndex: 2 },
     ],
     yAxis: [
       yAxisIx('value'),
       { type: 'value', min: 0, max: 100, gridIndex: 1, name: '溫度／%', interval: 20, splitLine: { lineStyle: { color: '#eee' } } },
+      { type: 'value', min: 0, max: 100, gridIndex: 2, name: '營收擴散 %', interval: 25, splitLine: { lineStyle: { color: '#eee' } } },
     ],
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1], startValue: startIdx, filterMode: 'filter' },
-      { type: 'slider', xAxisIndex: [0, 1], startValue: startIdx, bottom: 8, height: 36, brushSelect: false, filterMode: 'filter' },
+      { type: 'inside', xAxisIndex: [0, 1, 2], startValue: startIdx, filterMode: 'filter' },
+      { type: 'slider', xAxisIndex: [0, 1, 2], startValue: startIdx, bottom: 8, height: 36, brushSelect: false, filterMode: 'filter' },
     ],
     series: [
       { name: '加權指數', type: 'line', data: W.map((w) => w.ix), showSymbol: false, itemStyle: { color: '#334155' }, lineStyle: { width: 1.5, color: '#334155' } },
@@ -112,6 +117,10 @@ export async function renderThermo(el, onPick) {
       { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b), showSymbol: false, itemStyle: { color: '#16a34a' }, lineStyle: { width: 1, color: '#16a34a' } },
       { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, itemStyle: { color: '#dc2626' }, lineStyle: { width: 1, color: '#dc2626' } },
       { name: '站上40週線 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.br ?? null), showSymbol: false, itemStyle: { color: '#7c3aed' }, lineStyle: { width: 1.5, color: '#7c3aed', type: 'dashed' } },
+      {
+        name: '營收擴散 %', type: 'line', xAxisIndex: 2, yAxisIndex: 2, data: W.map((w) => w.rd ?? null), showSymbol: false, itemStyle: { color: '#0891b2' }, lineStyle: { width: 1.5, color: '#0891b2' },
+        markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#94a3b8', type: 'dashed' }, data: [{ yAxis: 50 }] },
+      },
     ],
   });
   el.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => {
@@ -122,7 +131,7 @@ export async function renderThermo(el, onPick) {
   const list = (ids) => (ids.length ? ids.map((id) => `<a href="#" data-pick="${esc(id)}">${esc(id)} ${esc(d.names[id] || '')}</a>`).join('、') : '無');
   chart.getZr().on('click', (p) => {
     const pt = [p.offsetX, p.offsetY];
-    const g = chart.containPixel({ gridIndex: [0, 1] }, pt);
+    const g = chart.containPixel({ gridIndex: [0, 1, 2] }, pt);
     if (!g) return;
     const idx = chart.convertFromPixel({ xAxisIndex: 0 }, pt)[0];
     const w = W[Math.max(0, Math.min(W.length - 1, Math.round(idx)))];
