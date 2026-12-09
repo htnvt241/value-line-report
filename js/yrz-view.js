@@ -1,6 +1,6 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612082147';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612082147';
+import { fmt, isNum, addDays } from './util.js?v=202612091448';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612091448';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
@@ -30,6 +30,7 @@ export function yrzCardHTML(stock, y, meta, key) {
       <span class="sub">${esc([stock.market === 'TW' ? '台股' : '美股', stock.exchange, stock.industry].filter(Boolean).join('｜'))}</span>
       <span class="sub">股價 <b>${px(stock.price)}</b> ${esc(stock.priceDate || '')}</span>
       ${v && !v.na && isNum(stock.price) ? (stock.price < v.cheap ? '<span class="zone zone-cheap">低於淑價</span>' : stock.price > v.pricey ? '<span class="zone zone-pricey">高於貴價</span>' : '') : ''}
+      ${qualifyHTML(stock, y)}
       <span class="ycard-acts no-print">
         <button type="button" class="ghost small" data-act="vl" data-key="${esc(key)}">Value Line 報告</button>
         <button type="button" class="ghost small" data-act="reload" data-key="${esc(key)}">重新抓取</button>
@@ -61,6 +62,38 @@ export function yrzCardHTML(stock, y, meta, key) {
       </div>
     </div>
     ${meta ? `<div class="fresh">${esc(meta.text)}</div>` : ''}`;
+}
+
+// ===== 合格／不合格（洪瑞泰 Excel 台股工作表 K1 的「合格」條件，與台股到價清單 tools/batch/tw-alerts.mjs 相同） =====
+//   股價 ≤ 淑價（預期報酬 ≥ 15%）、盈再率 < 80%（最近一列有數字的，通常是 t 列）、
+//   近 3 個完整年度配息率都 > 40%（不含 t 列）、近四季常利 > 5 億、上市滿 2 年（日股價第一天距今 ≥ 730 天）
+//   有任一項算不出來 → 該項標「資料不足」；沒有不合格項目但有資料不足 → 整體顯示「資料不足」。目前只做台股。
+export const QUALIFY = { maxReinvest: 0.8, minPayout: 0.4, minProfit: 5e8, minListedDays: 730 };
+export function qualify(stock, y) {
+  if (!y || !y.val || y.val.na || stock.market !== 'TW') return null;
+  const v = y.val, Q = QUALIFY;
+  const t = y.rows.find((r) => r.isT);
+  const prRow = [...y.rows].reverse().find((r) => isNum(r.reinvest));
+  const pays = y.rows.filter((r) => !r.isT).slice(-3).map((r) => r.payout);
+  const daily = stock.daily || [];
+  const days = daily.length ? (Date.parse(daily[daily.length - 1][0]) - Date.parse(daily[0][0])) / 864e5 : null;
+  const chk = (ok, label, note) => ({ ok, label, note });
+  const items = [
+    chk(isNum(stock.price) && isNum(v.cheap) ? stock.price <= v.cheap : null, '預期報酬≥15%', isNum(v.ret) ? `預期報酬 ${pc(v.ret)}%` : ''),
+    chk(prRow ? prRow.reinvest < Q.maxReinvest : null, '盈再率<80%', prRow ? `${prRow.label} 盈再率 ${pc(prRow.reinvest)}%` : ''),
+    chk(pays.length === 3 && pays.every(isNum) ? Math.min(...pays) > Q.minPayout : null, '近3年配息率都>40%', pays.length === 3 ? `近 3 個完整年度配息率 ${pays.map((p) => (isNum(p) ? pc(p) : '—')).join('／')}%（不含 t 列）` : ''),
+    chk(t && isNum(t.profit) ? t.profit > Q.minProfit : null, '常利>5億', t && isNum(t.profit) ? `近四季常利 ${fmt.num(t.profit / 1e8, 1)} 億` : ''),
+    chk(isNum(days) ? days >= Q.minListedDays : null, '上市滿2年', isNum(days) ? `股價資料從 ${daily[0][0]} 起` : ''),
+  ];
+  const pass = items.every((i) => i.ok === true), fail = items.some((i) => i.ok === false);
+  return { pass, fail, items };
+}
+function qualifyHTML(stock, y) {
+  const q = qualify(stock, y);
+  if (!q) return '';
+  const badge = q.pass ? '<span class="qbadge q-ok">合格</span>' : q.fail ? '<span class="qbadge q-bad">不合格</span>' : '<span class="qbadge q-na">資料不足</span>';
+  const it = q.items.map((i) => `<span class="qi ${i.ok === false ? 'q-x' : i.ok == null ? 'q-q' : ''}" title="${esc(i.note || '資料不足')}">${esc(i.label)}${i.ok == null ? '（資料不足）' : ''}</span>`).join('');
+  return `<span class="qual" title="洪瑞泰盈再表「合格」條件（滑鼠移到各項看實際數字）">${badge}${it}</span>`;
 }
 
 // 整頁最下方的說明（只放一次）

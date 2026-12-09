@@ -278,6 +278,13 @@ body.view-yrz main { max-width: 1474px; }
 .zone { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; margin-left: 4px; }
 .zone-cheap { background: #16a34a; }
 .zone-pricey { background: #dc2626; }
+/* 盈再表卡片：合格／不合格與各條件（不合格的條件紅字＋刪除線） */
+.qual { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-left: 8px; }
+.qbadge { display: inline-block; padding: 1px 14px; border-radius: 3px; font-size: 13px; font-weight: 600; color: #fff; margin-right: 2px; }
+.qbadge.q-ok { background: #16a34a; } .qbadge.q-bad { background: #dc2626; } .qbadge.q-na { background: #6b7280; }
+.qual .qi { color: var(--muted); font-size: 13px; cursor: help; }
+.qual .qi.q-x { color: #dc2626; text-decoration: line-through; }
+.qual .qi.q-q { color: #9ca3af; }
 .ysort { margin-left: 12px; white-space: nowrap; }
 .ysort select { font-size: 13px; padding: 1px 4px; margin: 0 6px 0 2px; }
 
