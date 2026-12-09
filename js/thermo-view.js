@@ -104,14 +104,14 @@ export async function renderThermo(el, onPick) {
       { type: 'slider', xAxisIndex: [0, 1], startValue: startIdx, bottom: 8, height: 36, brushSelect: false, filterMode: 'filter' },
     ],
     series: [
-      { name: '加權指數', type: 'line', data: W.map((w) => w.ix), showSymbol: false, lineStyle: { width: 1.5, color: '#334155' } },
+      { name: '加權指數', type: 'line', data: W.map((w) => w.ix), showSymbol: false, itemStyle: { color: '#334155' }, lineStyle: { width: 1.5, color: '#334155' } },
       {
-        name: '溫度', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.t), showSymbol: false, lineStyle: { width: 2, color: '#ea580c' },
+        name: '溫度', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.t), showSymbol: false, itemStyle: { color: '#ea580c' }, lineStyle: { width: 2, color: '#ea580c' },
         markArea: { silent: true, data: [[{ yAxis: 0, itemStyle: { color: 'rgba(37,99,235,0.08)' } }, { yAxis: 20 }], [{ yAxis: 80, itemStyle: { color: 'rgba(220,38,38,0.08)' } }, { yAxis: 100 }]] },
       },
-      { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b), showSymbol: false, lineStyle: { width: 1, color: '#16a34a' } },
-      { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, lineStyle: { width: 1, color: '#dc2626' } },
-      { name: '站上40週線 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.br ?? null), showSymbol: false, lineStyle: { width: 1.5, color: '#7c3aed', type: 'dashed' } },
+      { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b), showSymbol: false, itemStyle: { color: '#16a34a' }, lineStyle: { width: 1, color: '#16a34a' } },
+      { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, itemStyle: { color: '#dc2626' }, lineStyle: { width: 1, color: '#dc2626' } },
+      { name: '站上40週線 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.br ?? null), showSymbol: false, itemStyle: { color: '#7c3aed' }, lineStyle: { width: 1.5, color: '#7c3aed', type: 'dashed' } },
     ],
   });
   el.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => {
