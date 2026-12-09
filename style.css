@@ -307,7 +307,7 @@ body.view-yrz main { max-width: 1474px; }
 .thermo { padding: 12px 16px; }
 .thermo-now { margin: 6px 0 4px; font-size: 15px; }
 .thermo-now .ok { color: #2563eb; } .thermo-now .bad { color: #dc2626; }
-.thermo-chart { width: 100%; height: 676px; }
+.thermo-chart { width: 100%; height: 800px; }
 .thermo-note { margin: 2px 0 8px; font-size: 14px; }
 .thermo-note p { margin: 0; }
 .thermo-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
