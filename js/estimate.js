@@ -1,6 +1,6 @@
 // 規則推估：完全依近期數字外推，不是分析師預估
-import { ESTIMATE as E } from './config.js?v=202612091448';
-import { isNum, clamp, median, mean, sum, growth, quantile, addDays } from './util.js?v=202612091448';
+import { ESTIMATE as E } from './config.js?v=202612091458';
+import { isNum, clamp, median, mean, sum, growth, quantile, addDays } from './util.js?v=202612091458';
 
 // 季配息公司：沿用最近一次已公布的季股利；其他：沿用去年同期
 function estDps(all, ly, eps, payoutQ) {
