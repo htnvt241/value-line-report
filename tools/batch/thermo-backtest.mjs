@@ -98,11 +98,48 @@ const bAdvice = [];
   bAdvice.push('寬度和溫度可以互相確認：溫度偏冷又遇到寬度低於 20%，是較強的低點訊號；加權指數接近高點、寬度卻一路下滑（多數股票已跌破長期均線），代表行情只靠少數權值股撐住，要提高警覺。');
 }
 
+// ===== 營收擴散（近 3 月營收年增率 > 近 12 月的公司比例）：中長線高點，主要看一年後 =====
+const RW = idx.weeks.filter((w) => w.rd != null && w.ix != null);
+const RLO = 30, RHI = 60;
+const rGroups = [
+  { key: 'low', label: `低於 ${RLO}%`, f: (v) => v < RLO },
+  { key: 'r2', label: `${RLO}～45%`, f: (v) => v >= RLO && v < 45 },
+  { key: 'r3', label: `45～${RHI}%`, f: (v) => v >= 45 && v < RHI },
+  { key: 'high', label: `${RHI}% 以上`, f: (v) => v >= RHI },
+  { key: 'all', label: '全部', f: () => true },
+];
+const rStats = {};
+for (const H of [26, 52]) {
+  rStats[H] = {};
+  for (const g of rGroups) {
+    const r = [];
+    for (let i = 0; i + H < RW.length; i++) if (g.f(RW[i].rd)) r.push(RW[i + H].ix / RW[i].ix - 1);
+    rStats[H][g.key] = r.length ? { label: g.label, weeks: r.length, avg: pct(r.reduce((a, x) => a + x, 0) / r.length), up: Math.round(r.filter((x) => x > 0).length / r.length * 100), worst: pct(Math.min(...r)) } : { label: g.label, weeks: 0 };
+  }
+}
+const epOf = (arr, f) => { const out = []; let last = -99; arr.forEach((w, i) => { if (!f(w)) return; if (i - last > 8) out.push({ from: w.d, to: w.d }); out[out.length - 1].to = w.d; last = i; }); return out; };
+const rHiEp = epOf(RW, (w) => w.rd >= RHI), rLoEp = epOf(RW, (w) => w.rd < RLO);
+const rAdvice = [];
+if (RW.length >= 104) {
+  const h = rStats[52].high, l = rStats[52].low, a = rStats[52].all;
+  const sg = (v) => `${v >= 0 ? '+' : ''}${v}%`;
+  const eps = (e) => e.map((x) => `${x.from.slice(0, 7)}～${x.to.slice(0, 7)}`).join('、');
+  if (!h.weeks) rAdvice.push(`營收擴散 ${RHI}% 以上：這段期間還沒出現過，無法判斷。`);
+  else if (h.avg <= a.avg - 10 || h.up <= a.up - 10) rAdvice.push(`營收擴散 ${RHI}% 以上：多數公司營收成長都在加速，代表景氣動能接近高峰，好消息大多已反映在股價。之後一年加權指數平均 ${sg(h.avg)}、上漲機率 ${h.up}%（全部期間 ${sg(a.avg)}、${a.up}%），是中長線高點區的警訊；但通常會提早出現，之後半年不一定會跌。出現過 ${rHiEp.length} 段：${eps(rHiEp)}。`);
+  else rAdvice.push(`營收擴散 ${RHI}% 以上：之後一年平均 ${sg(h.avg)}、上漲機率 ${h.up}%，和全部期間（${sg(a.avg)}、${a.up}%）差別不大，不宜單獨當成高點訊號。`);
+  if (l.weeks) rAdvice.push((l.up >= a.up + 10 || l.avg >= a.avg + 5)
+    ? `營收擴散低於 ${RLO}%：多數公司營收成長在減速，景氣接近谷底。之後一年平均 ${sg(l.avg)}、上漲機率 ${l.up}%${rLoEp.length < 3 ? `，但只出現過 ${rLoEp.length} 段（${eps(rLoEp)}），樣本太少` : ''}。`
+    : `營收擴散低於 ${RLO}%：之後一年平均 ${sg(l.avg)}、上漲機率 ${l.up}%，沒有明顯優於全部期間。`);
+  rAdvice.push('營收擴散「往上或往下穿越 50%」的轉折，回測結果好壞參半，不建議當成買賣訊號；它比較適合看「是否已在高峰區」。');
+}
+
 const out = {
   date: new Date().toISOString().slice(0, 10), from: W[0].d, to: W[W.length - 1].d, years: +years.toFixed(1),
   stocks: idx.built, cold: COLD, hot: HOT, stats, coldEpisodes: coldEp, hotEpisodes: hotEp, advice, notes,
+  revenue: RW.length >= 104 ? { from: RW[0].d, to: RW[RW.length - 1].d, low: RLO, high: RHI, stats: rStats, highEpisodes: rHiEp, lowEpisodes: rLoEp, advice: rAdvice } : null,
   breadth: BW.length ? { from: BW[0].d, to: BW[BW.length - 1].d, low: LOWB, stats: bStats, lowEpisodes: lowEp, advice: bAdvice } : null,
 };
 fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
 console.log(bAdvice.join('\n'));
+console.log(rAdvice.join('\n'));
 console.log(`回測完成（${out.date}）：${out.from}～${out.to}，${out.years} 年\n` + advice.join('\n') + '\n注意：\n' + notes.join('\n'));
