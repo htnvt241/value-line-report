@@ -20,12 +20,14 @@ function adviceHTML(a) {
   return `<details class="muted thermo-advice"><summary>應用建議</summary>
     <p>分析日期：<b>${esc(a.date)}</b>（資料 ${esc(a.from)}～${esc(a.to)}，約 ${a.years} 年，${a.stocks} 檔；每年 1 月自動重新回測一次）</p>
     <ul>${a.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    ${a.revenue ? `<p>營收擴散（資料 ${esc(a.revenue.from)} 起）：</p><ul>${a.revenue.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     ${a.breadth ? `<p>市場寬度（站上 40 週線比例，資料 ${esc(a.breadth.from)} 起）：</p><ul>${a.breadth.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <p>注意事項：</p>
     <ul>${a.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <table class="thermo-bt"><thead><tr><th>當週溫度</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead>
       <tbody>${['cold', 'mid1', 'mid2', 'hot', 'all'].map(row).join('')}</tbody></table>
     ${a.breadth ? `<table class="thermo-bt"><thead><tr><th>站上 40 週線</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead><tbody>${['low', 'b2', 'b3', 'b4', 'high', 'all'].map((k) => { const x = a.breadth.stats[52][k], z = a.breadth.stats[26][k]; return x && x.weeks ? `<tr><td>${esc(x.label)}</td><td>${z.weeks}</td><td>${sg(z.avg)}</td><td>${z.up}%</td><td>${sg(x.avg)}</td><td>${x.up}%</td><td>${sg(x.worst)}</td></tr>` : ''; }).join('')}</tbody></table>` : ''}
+    ${a.revenue ? `<table class="thermo-bt"><thead><tr><th>營收擴散</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead><tbody>${['low', 'r2', 'r3', 'high', 'all'].map((k) => { const x = a.revenue.stats[52][k], z = a.revenue.stats[26][k]; return x && x.weeks ? `<tr><td>${esc(x.label)}</td><td>${x.weeks}</td><td>${sg(z.avg)}</td><td>${z.up}%</td><td>${sg(x.avg)}</td><td>${x.up}%</td><td>${sg(x.worst)}</td></tr>` : ''; }).join('')}</tbody></table>` : ''}
     <p>「週數」是可以算出一年後報酬的週數（寬度表為半年後）；報酬是加權指數（不含股利）的漲跌。僅供研究參考，不構成投資建議。</p>
   </details>`;
 }
@@ -59,7 +61,7 @@ export async function renderThermo(el, onPick) {
       <details class="muted"><summary>溫度怎麼算</summary>
         <p>每檔股票先算股價在自己淑價～貴價之間的位置（淑價＝0、貴價＝1，用對數尺度），再看這個位置在它自己過去 8 年（至少 2 年）裡排第幾（百分位，只用當時以前的資料）。溫度＝當週市值前 ${d.top} 名股票百分位的中位數：0 最冷（大多數股票都在自己歷史上最便宜的位置）、100 最熱。這樣長年都在淑價之上（或貴價之下）的股票，也能依「比它自己平常貴或便宜」來判斷。</p>
         <p>低於淑價／高於貴價：當週股價 ≤ 淑價、≥ 貴價的家數比例。大盤預期年報酬：各檔預期報酬依市值加權平均（IRR 法的股票用淑價、貴價推估）。${approx}</p>
-        <p>營收擴散（最下方小圖）：當週市值前 ${d.top} 名中，「近 3 個月營收年增率」高於「近 12 個月營收年增率」的公司比例，也就是營收成長正在加速的公司占多少。高於 50% 代表多數公司景氣轉好、低於 50% 代表多數轉弱；看的是方向的轉折。月營收最晚次月 10 日公布，所以每月的結果從次月 11 日起才計入，不會偷看未來。</p>
+        <p>營收擴散（最下方小圖）：當週市值前 ${d.top} 名中，「近 3 個月營收年增率」高於「近 12 個月營收年增率」的公司比例，也就是營收成長正在加速的公司占多少。高於 50% 代表多數公司營收成長在加速、低於 50% 代表多數在減速。60% 以上（淡紅區）代表景氣動能接近高峰，30% 以下（淡藍區）接近谷底。月營收最晚次月 10 日公布，所以每月的結果從次月 11 日起才計入，不會偷看未來。</p>
         <p>站上 40 週線（市場寬度，紫色虛線）：當週市值前 ${d.top} 名股票中，股價高於自己 40 週均線（約 200 日線）的家數比例，含算不出淑貴價的股票。和估值無關，看的是「多少股票已經跌破長期趨勢」：比例極低代表幾乎所有股票都被賣過一輪，常是中線低點；加權指數接近高點、比例卻一路下滑，代表行情只靠少數權值股撐住。</p>
         <p>${skipped}候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
       </details>
@@ -120,6 +122,7 @@ export async function renderThermo(el, onPick) {
       {
         name: '營收擴散 %', type: 'line', xAxisIndex: 2, yAxisIndex: 2, data: W.map((w) => w.rd ?? null), showSymbol: false, itemStyle: { color: '#0891b2' }, lineStyle: { width: 1.5, color: '#0891b2' },
         markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#94a3b8', type: 'dashed' }, data: [{ yAxis: 50 }] },
+        markArea: { silent: true, data: [[{ yAxis: 0, itemStyle: { color: 'rgba(37,99,235,0.07)' } }, { yAxis: 30 }], [{ yAxis: 60, itemStyle: { color: 'rgba(220,38,38,0.07)' } }, { yAxis: 100 }]] },
       },
     ],
   });
