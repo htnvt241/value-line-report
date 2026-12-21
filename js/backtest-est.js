@@ -2,10 +2,10 @@
 // 再和後來公布的實際數字比，看規則推估平常差多少、偏高還是偏低。
 // 規則推估是固定公式、沒有人為判斷，所以重跑的結果就是網站當時會顯示的數字。
 // 限制：資料來源給的是最新版本的財報（之後若有重編，用的是重編後的數字）。
-import { summarize } from './metrics.js?v=202612210444';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612210444';
-import { EST_HINT } from './config.js?v=202612210444';
-import { isNum, addDays, mean } from './util.js?v=202612210444';
+import { summarize } from './metrics.js?v=202612210454';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612210454';
+import { EST_HINT } from './config.js?v=202612210454';
+import { isNum, addDays, mean } from './util.js?v=202612210454';
 
 // 財報公布期限（台股）：Q1 5/15、Q2 8/14、Q3 11/14、年報隔年 3/31
 const twReportDate = (fy, fq) => (fq === 4 ? `${fy + 1}-03-31` : `${fy}-${['05-15', '08-14', '11-14'][fq - 1]}`);
@@ -95,24 +95,21 @@ export function errSummary(list) {
   return { n: v.length, mae: mean(v.map(Math.abs)), high: v.filter((x) => x > 0).length, low: v.filter((x) => x < 0).length };
 }
 
-// 報告頁的準確度提醒：超過允差才回傳文字，否則回傳空字串
+// 報告頁的準確度提醒：超過允差（config.js 的 EST_HINT）才回傳文字，否則回傳空字串
 const pct = (v) => `${Math.round(v * 100)}%`;
-export function estHint(kind, rows) {
+export function estHint(kind, rows, market) {
   if (!EST_HINT.enabled) return '';
-  const cfg = EST_HINT[kind];
+  const cfg = (EST_HINT[market] || EST_HINT.US)[kind];
   const pickRev = kind === 'quarter' ? (r) => r.errRev : (r) => r.start && r.start.errRev;
   const pickEps = kind === 'quarter' ? (r) => r.errEps : (r) => r.start && r.start.errEps;
   const items = [];
-  for (const [name, get, tol] of [['營收', pickRev, cfg.rev], ['EPS', pickEps, cfg.eps]]) {
+  for (const [name, get, tol] of [['營收', pickRev, cfg.rev], ['EPS ', pickEps, cfg.eps]]) {
     const s = errSummary(rows.map(get));
-    if (!s || s.n < cfg.minN) continue;
-    const lean = Math.max(s.high, s.low) / s.n >= EST_HINT.biasShare;
-    if (s.mae > tol || (lean && s.mae > tol / 2)) {
-      const dir = lean ? `，${s.n} 次裡${s.high > s.low ? `偏高 ${s.high} 次` : `偏低 ${s.low} 次`}` : '';
-      items.push(`${name === 'EPS' ? 'EPS ' : name}平均差 ${pct(s.mae)}${dir}`);
-    }
+    if (!s || s.n < EST_HINT.minN[kind] || s.mae <= tol) continue;
+    const dir = s.high > s.low ? `偏高 ${s.high} 次` : s.low > s.high ? `偏低 ${s.low} 次` : '偏高偏低各半';
+    items.push(`${name}平均差 ${pct(s.mae)}（${s.n} 次裡${dir}）`);
   }
   if (!items.length) return '';
   const what = kind === 'quarter' ? `過去 ${rows.length} 季的下一季推估` : `過去 ${rows.length} 年的年初推估`;
-  return `這檔股票的規則推估過去誤差較大：${what}，${items.join('；')}。看 E 欄位時請保留誤差空間`;
+  return `這檔股票的規則推估誤差，在${market === 'TW' ? '台股' : '美股'}大型股裡屬於最大的約 15%：${what}，${items.join('；')}。看 E 欄位時請保留誤差空間`;
 }
