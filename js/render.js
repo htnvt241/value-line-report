@@ -1,5 +1,5 @@
-import { fmt, isNum } from './util.js?v=202612210327';
-import { SCORING } from './config.js?v=202612210327';
+import { fmt, isNum } from './util.js?v=202612210419';
+import { SCORING } from './config.js?v=202612210419';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -42,7 +42,7 @@ const money = (stock) => (stock.moneyUnit === 'yi'
   : { f: (v) => fmt.mil(v), u: '百萬美元' });
 
 // ===== 年度報告 =====
-export function annualHTML(stock, A, S, sc, est, chart, side) {
+export function annualHTML(stock, A, S, sc, est, chart, side, hint) {
   const M = money(stock);
   const cols = [...A.slice(-10).map((a) => ({ label: String(a.fy), d: a })), ...est.years.map((y) => ({ label: String(y.fy), d: y, est: true }))];
   const lt = est.longTerm;
@@ -91,13 +91,13 @@ export function annualHTML(stock, A, S, sc, est, chart, side) {
     <div class="grid2"><div>${chart}</div>${side}</div>
     <h2>年度統計表</h2>
     ${table(cols, rows)}
-    ${estNote(est, 'annual')}
+    ${estNote(est, 'annual', hint)}
     ${notesHTML(stock)}
   </div>`;
 }
 
 // ===== 季度報告 =====
-export function quarterlyHTML(stock, Q, QE, A, S, sc, est, chart, side) {
+export function quarterlyHTML(stock, Q, QE, A, S, sc, est, chart, side, hint) {
   const M = money(stock);
   const cols = [...Q.slice(-12).map((q) => ({ label: q.key, d: q })), ...QE.slice(0, Math.max(2, QE.length)).map((q) => ({ label: q.key, d: q, est: true }))];
   const v = (k, f) => (d) => f(d[k]);
@@ -133,7 +133,7 @@ export function quarterlyHTML(stock, Q, QE, A, S, sc, est, chart, side) {
     <div class="grid2"><div>${chart}</div>${side}</div>
     <h2>近 ${Math.min(12, Q.length)} 季統計表</h2>
     ${table(cols, rows)}
-    <div class="note est-note"><b>E＝規則推估</b>（不是分析師預估）：營收依下列方式外推，淨利率用近四季平均，EPS＝推估淨利 ÷ 最新股數。<ul>${bases}</ul></div>
+    <div class="note est-note"><b>E＝規則推估</b>（不是分析師預估）：營收依下列方式外推，淨利率用近四季平均，EPS＝推估淨利 ÷ 最新股數。<ul>${bases}</ul>${hintHTML(hint)}</div>
     <h2>季度矩陣</h2>
     <div class="matrices">
       ${matrix(stock, Q, QE, 'revenue', `營收（${M.u}）`, M.f)}
@@ -161,14 +161,17 @@ function matrix(stock, Q, QE, key, title, f, A) {
   return `<table class="matrix"><caption>${esc(title)}</caption><tr><th>年度</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>全年</th></tr>${rows}</table>`;
 }
 
-function estNote(est, kind) {
+function estNote(est, kind, hint) {
   if (!est.years.length) return '';
   return `<div class="note est-note"><b>E＝規則推估</b>（不是分析師預估）：
   <ul>${est.years.map((y) => `<li>${y.fy}：${esc(y.basis)}</li>`).join('')}
   <li>年營收成長率取「3 年年複合成長率、去年年增率、近四季年增率」三者中位數＝${fmt.pct(est.g)}（限制在 −15%～30%）</li>
   <li>股利＝推估 EPS × 近 3 年中位數配息率 ${fmt.pct(est.payout)}；本益比＝近 5 年中位數 ${fmt.x(est.peMid, 1)}</li>
-  ${est.longTerm ? `<li>${est.longTerm.label}：EPS 以每年 ${fmt.pct(est.longTerm.gEps)} 成長外推</li>` : ''}</ul></div>`;
+  ${est.longTerm ? `<li>${est.longTerm.label}：EPS 以每年 ${fmt.pct(est.longTerm.gEps)} 成長外推</li>` : ''}</ul>${hintHTML(hint)}</div>`;
 }
+
+// 規則推估誤差超過允差時的提醒（允差在 config.js 的 EST_HINT）
+const hintHTML = (hint) => (hint ? `<div class="est-hint">⚠ ${esc(hint)}，詳見<a href="#" data-goto="check">「資料檢查」</a>。</div>` : '');
 
 function notesHTML(stock) {
   return `<div class="note small">${stock.notes.map(esc).join('<br>')}<br>本報告由程式依公開資料自動產生，僅供研究參考，不構成投資建議。</div>`;

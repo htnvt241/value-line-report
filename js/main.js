@@ -1,22 +1,22 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612210327';
-import { issuedShares, splitMismatch } from './twsplit.js?v=202612210327';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612210327';
-import { buildYrz, historySteps } from './yrz.js?v=202612210327';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612210327';
-import { loadProfile, profileHTML } from './profile.js?v=202612210327';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612210327';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612210327';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612210327';
-import { score } from './scoring.js?v=202612210327';
-import { annualHTML, quarterlyHTML, scoreHTML, checkHTML, checkFlagHTML } from './render.js?v=202612210327';
-import { runChecks, CHECKS } from './checks.js?v=202612210327';
-import { hindcastQuarters, hindcastAnnual, errSummary } from './backtest-est.js?v=202612210327';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612210327';
-import { renderThermo } from './thermo-view.js?v=202612210327';
-import { renderAlerts } from './alerts-view.js?v=202612210327';
-import { attachTwUnusual } from './twxbrl.js?v=202612210327';
-import { attachSuggest } from './suggest.js?v=202612210327';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612210327';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612210419';
+import { issuedShares, splitMismatch } from './twsplit.js?v=202612210419';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612210419';
+import { buildYrz, historySteps } from './yrz.js?v=202612210419';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612210419';
+import { loadProfile, profileHTML } from './profile.js?v=202612210419';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612210419';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612210419';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612210419';
+import { score } from './scoring.js?v=202612210419';
+import { annualHTML, quarterlyHTML, scoreHTML, checkHTML, checkFlagHTML } from './render.js?v=202612210419';
+import { runChecks, CHECKS } from './checks.js?v=202612210419';
+import { hindcastQuarters, hindcastAnnual, errSummary, estHint } from './backtest-est.js?v=202612210419';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612210419';
+import { renderThermo } from './thermo-view.js?v=202612210419';
+import { renderAlerts } from './alerts-view.js?v=202612210419';
+import { attachTwUnusual } from './twxbrl.js?v=202612210419';
+import { attachSuggest } from './suggest.js?v=202612210419';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612210419';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -116,7 +116,11 @@ async function run(input, force) {
     // 三表勾稽檢查：出錯不影響報告本身
     let chk = null;
     try { chk = runChecks(stock, S.financial); } catch (e) { console.warn('勾稽檢查失敗', e); }
-    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side, seriesA, seriesQ, gov: null, meta, yrz: undefined, chk, hind: undefined };
+    // 規則推估回頭驗證：報告頁的準確度提醒要用，所以查詢時就算（只是重跑幾次公式，很快）
+    let hind = { q: [], a: [] };
+    try { hind = { q: hindcastQuarters(stock, A, Q), a: hindcastAnnual(stock, A, Q) }; } catch (e) { console.warn('回頭驗證失敗', e); }
+    const hint = { q: estHint('quarter', hind.q), a: estHint('annual', hind.a) };
+    current = { stock, A, Q, QE, S, est, sc, chartA, chartQ, side, seriesA, seriesQ, gov: null, meta, yrz: undefined, chk, hind, hint };
     // 治理警訊另外抓，不拖慢報告；抓到後填進圖上方
     const me = current;
     loadGovernance(stock).catch(() => ({ events: [], errors: ['官方公告', '新聞'], notes: [] }))
@@ -153,9 +157,9 @@ function show(tab) {
   const { stock, A, Q, QE, S, est, sc, chartA, chartQ, side } = current;
   document.title = `${stock.name} ${stock.ticker}｜價值線報告`;
   if (tab === 'check') { $('#out').innerHTML = checkPage(); bindGoto(); return; }
-  $('#out').innerHTML = tab === 'quarterly' ? quarterlyHTML(stock, Q, QE, A, S, sc, est, chartQ, side)
+  $('#out').innerHTML = tab === 'quarterly' ? quarterlyHTML(stock, Q, QE, A, S, sc, est, chartQ, side, current.hint.q)
     : tab === 'score' ? scoreHTML(stock, S, sc)
-    : annualHTML(stock, A, S, sc, est, chartA, side);
+    : annualHTML(stock, A, S, sc, est, chartA, side, current.hint.a);
   fillGov();
   const cs = document.querySelector('.chk-slot');
   if (cs) cs.innerHTML = checkFlagHTML(current.chk);
@@ -164,12 +168,8 @@ function show(tab) {
 }
 // 資料檢查分頁：回頭驗證要重跑很多次推估，第一次點開才算
 function checkPage() {
-  const { stock, A, Q, QE, S, sc, chk } = current;
+  const { QE, S, sc, chk, stock } = current;
   if (!chk) return '<div class="report"><p>資料檢查暫時無法執行。</p></div>';
-  if (current.hind === undefined) {
-    try { current.hind = { q: hindcastQuarters(stock, A, Q), a: hindcastAnnual(stock, A, Q) }; }
-    catch (e) { console.warn('回頭驗證失敗', e); current.hind = { q: [], a: [] }; }
-  }
   return checkHTML(stock, S, sc, chk, current.hind.q, current.hind.a, QE, CHECKS, errSummary);
 }
 function bindGoto() {
