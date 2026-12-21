@@ -1,7 +1,7 @@
 // 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
-import { CONFIG } from './config.js?v=202612171301';
-import { isNum, sum, addDays } from './util.js?v=202612171301';
-import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612171301';
+import { CONFIG } from './config.js?v=202612210323';
+import { isNum, sum, addDays } from './util.js?v=202612210323';
+import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612210323';
 
 export async function fm(dataset, id, start, token) {
   const u = new URL(CONFIG.FINMIND_URL);
@@ -43,7 +43,7 @@ const LT_KEYS = ['PropertyPlantAndEquipment', 'InvestmentAccountedForUsingEquity
   'FinancialAssetsAtAmortizedCostNonCurrent'];
 
 // issued：已發行股數（批次直接傳入；網頁沒傳就讀 data/tw-shares.json）
-// opts.revStart：月營收從哪一天開始抓（批次用來抓長期歷史；網頁預設只抓近 2 年）
+// opts.revStart：月營收從哪一天開始抓（批次用來抓長期歷史；網頁預設只抓近 7 年）
 export async function loadTW(id, token, issued, opts = {}) {
   const y0 = new Date().getFullYear() - CONFIG.HISTORY_YEARS;
   const start = `${y0}-01-01`;
@@ -55,7 +55,8 @@ export async function loadTW(id, token, issued, opts = {}) {
     fm('TaiwanStockCashFlowsStatement', id, `${y0 - 1}-01-01`, token),
     fm('TaiwanStockPrice', id, start, token),
     fm('TaiwanStockDividend', id, start, token),
-    fm('TaiwanStockMonthRevenue', id, opts.revStart || `${new Date().getFullYear() - 2}-01-01`, token),
+    // 近 7 年：規則推估回頭驗證（backtest-est.js）要驗證 5 個年度，需要「被驗證那一期」和「去年同期」的月營收（同一次查詢，不多耗額度）
+    fm('TaiwanStockMonthRevenue', id, opts.revStart || `${new Date().getFullYear() - 7}-01-01`, token),
   ]);
   if (!is.length) throw new Error(`找不到 ${id} 的財報資料。請確認代號正確（例如 2330）。ETF、權證沒有財報。`);
 
@@ -104,6 +105,15 @@ export async function loadTW(id, token, issued, opts = {}) {
       dps: null,
       // 盈再表用：長期投資＋固定資產（不動產廠房設備、權益法投資、非流動金融資產）
       ltAssets: sumAny(LT_KEYS.map((k) => pick(B, k))),
+      // 三表勾稽檢查用（checks.js）：權益總額（含非控制權益）、營業成本、稅後淨利（含非控制權益）、
+      // 現金流量表的稅前淨利與本期現金增減（單季）
+      chk: {
+        equityAll: pick(B, 'Equity', 'TotalEquity'),
+        cogs: pick(I, 'CostOfGoodsSold'),
+        niAll: pick(I, 'IncomeAfterTaxes'),
+        cfPretax: cfQ(date, 'NetIncomeBeforeTax'),
+        cfCashChg: cfQ(date, 'CashBalancesIncrease'),
+      },
     };
   });
   // 台股報表會省略金額為 0 的科目：有營業現金流、卻沒有「取得不動產廠房設備」這行（例如營建業），資本支出視為 0

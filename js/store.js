@@ -3,7 +3,7 @@
 // 瀏覽器不支援（例如某些無痕模式）時，所有操作都安靜地失敗，網站仍可使用（只是不會記住）。
 const DB = 'value-line-report', VER = 1;
 // 股票資料快取的版本號：程式修正資料處理時改版本號，讓舊快取失效；台股、美股分開（只改美股時，台股不必重抓、不耗 FinMind 額度）
-export const CACHE_VER = { TW: 'v13', US: 'v16' };
+export const CACHE_VER = { TW: 'v14', US: 'v17' }; // v14／v17：加上三表勾稽檢查用的欄位（chk）、台股月營收改抓 7 年
 export const cacheKey = (mk, id) => `${CACHE_VER[mk]}:${mk}:${id}`;
 let dbp = null;
 function open() {

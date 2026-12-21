@@ -1,6 +1,6 @@
 // 美股資料：SEC EDGAR（財報）+ Yahoo（股價），都經過自己的 Cloudflare Worker 轉送
-import { CONFIG } from './config.js?v=202612171301';
-import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612171301';
+import { CONFIG } from './config.js?v=202612210323';
+import { isNum, sum, daysBetween, near, addDays } from './util.js?v=202612210323';
 
 // 錯誤訊息寫清楚是哪一個資料來源出問題（Worker 本身、SEC、Yahoo）
 const srcName = (path) => (path.startsWith('/sec/') ? 'SEC EDGAR（美股財報）' : path.startsWith('/yahoo/') ? 'Yahoo Finance（美股股價）' : '資料來源');
@@ -38,6 +38,9 @@ const DUR = {
   wShares: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfSharesOutstandingBasic'],
   buyback: ['PaymentsForRepurchaseOfCommonStock'],
   niCommon: ['NetIncomeLossAvailableToCommonStockholdersBasic'],
+  // 三表勾稽檢查用（checks.js）：本期現金增減。含受限制現金（2018 年起的新準則）與舊定義分開，各自和對應的資產負債表科目比
+  cashChgR: ['CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect'],
+  cashChgC: ['CashAndCashEquivalentsPeriodIncreaseDecrease'],
 };
 const INST = {
   assets: ['Assets'],
@@ -56,6 +59,10 @@ const INST = {
   pref: ['PreferredStockValue', 'PreferredStockValueOutstanding', 'PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount'],
   ltInv: ['LongTermInvestments', 'MarketableSecuritiesNoncurrent', 'AvailableForSaleSecuritiesDebtSecuritiesNoncurrent', 'EquityMethodInvestments', 'Investments'],
   rou: ['OperatingLeaseRightOfUseAsset'],
+  // 三表勾稽檢查用：含受限制現金的期末現金、舊定義的現金、含非控制權益的權益總額
+  cashR: ['CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'],
+  cashC: ['CashAndCashEquivalentsAtCarryingValue'],
+  equityAll: ['StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],
 };
 
 // 盈再表「常利」用的一次性損益科目（依原站校準：YUM、SBUX、MOH 2021–2026）
@@ -262,12 +269,14 @@ export async function loadUS(input) {
   const instRow = (e) => {
     const r = {};
     for (const k in I) r[k] = findInst(I[k], e);
+    r.liabRep = isNum(r.liab);
     if (!isNum(r.liab) && isNum(r.liabEq) && isNum(r.equity)) r.liab = r.liabEq - r.equity;
     return r;
   };
   const durRow = (get) => {
     const r = {};
     for (const k in DUR) r[k] = get(D[k], k === 'wShares');
+    r.gpReported = isNum(r.grossProfit); // 勾稽檢查只檢查公司自己申報的毛利（下面推算的不算）
     if (!isNum(r.grossProfit) && isNum(r.revenue) && isNum(r.cogs)) r.grossProfit = r.revenue - r.cogs;
     // 沒有申報「營業利益」的公司（例如嬌生、Lilly）：用 稅前淨利＋利息費用 估算（即稅前息前利益）
     if (!isNum(r.opIncome) && isNum(r.pretax)) r.opIncome = r.pretax + (isNum(r.interest) ? Math.abs(r.interest) : 0);
@@ -286,6 +295,11 @@ export async function loadUS(input) {
     equityCommon: isNum(inst.equity) ? inst.equity - (isNum(inst.pref) ? inst.pref : 0) : null,
     ltAssets: isNum(inst.ppe) || isNum(inst.ltInv) ? (inst.ppe || 0) + (inst.ltInv || 0) + (inst.rou || 0) : null,
     rou: isNum(inst.rou) ? inst.rou : null, // 2019 年新租賃會計準則才開始有，盈再率兩端都有才算進去（yrz.js）
+    chk: {
+      liabEq: inst.liabEq, equityAll: inst.equityAll, liabReported: !!inst.liabRep,
+      cogs: dur.cogs, gpReported: dur.gpReported,
+      cashR: inst.cashR, cashC: inst.cashC, cashChgR: dur.cashChgR, cashChgC: dur.cashChgC,
+    },
   });
 
   // 一次性損益（盈再表常利用）：正數＝要從淨利扣掉的金額（利益為正、費用為負）

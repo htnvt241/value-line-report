@@ -323,3 +323,17 @@ body.view-yrz main { max-width: 1474px; }
 .thermo-bt { border-collapse: collapse; font-size: 13px; margin: 6px 0; }
 .thermo-bt th, .thermo-bt td { border: 1px solid var(--line); padding: 3px 8px; text-align: right; }
 .thermo-bt th:first-child, .thermo-bt td:first-child { text-align: left; }
+
+/* ===== 資料檢查分頁 ===== */
+.check-flag { margin: 8px 0; padding: 7px 12px; background: #fff1e6; color: #9a3412; border: 1px solid #fdba74; border-radius: 4px; font-size: 13px; }
+.check-flag a { color: #9a3412; font-weight: 600; }
+.ck-good { margin: 8px 0; padding: 7px 12px; background: #eef7f0; color: #1f7a3a; border-radius: 4px; }
+table.ck-t td, table.ck-t th { text-align: center; }
+table.ck-t th:first-child, table.ck-t td.left, table.ck-t th.left { text-align: left; }
+table.ck-t td.small { font-size: 12px; color: var(--muted); }
+.ck-ok { color: #1f7a3a; }
+.ck-fail { color: #b42318; background: #fdecec; font-weight: 600; }
+.ck-fail small { font-weight: 400; }
+.ck-major { font-size: 11px; color: #9a3412; border: 1px solid #fdba74; border-radius: 3px; padding: 0 3px; font-weight: 500; }
+.ck-hi { color: #b42318; } .ck-lo { color: #1f7a3a; }
+tr.ck-next td, tr.ck-next th { background: var(--est); color: var(--est-ink); }
