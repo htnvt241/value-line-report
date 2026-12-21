@@ -16,13 +16,14 @@
 | 大盤溫度計 | 頁面已完成（PR #26），資料尚在建檔中（見下方） |
 | Cloudflare Worker | version 4（含 /mops/xbrl、翻譯）；worker.js 有改動時需手動貼到 Cloudflare 再 Deploy |
 
-## 資料檢查分頁（2026-12-21，分支 data-checks，測試中）
+## 資料檢查分頁（2026-12-21 上線）
 
 - 參考 Anthropic financial-services 的 3-statement-model（勾稽檢查）與 model-update（推估 vs 實際）兩個 skill 的做法。
 - 三表勾稽：台股用 FinMind 的 Equity、CostOfGoodsSold、IncomeAfterTaxes、現金流量表 NetIncomeBeforeTax、CashBalancesIncrease；美股用 SEC 的 LiabilitiesAndStockholdersEquity、含受限制現金的期末現金與本期增減。資料來源沒有某科目時該項顯示「無法檢查」，不當成問題。
 - 推估回頭驗證：台股推估時點用法定公布期限（5/15、8/14、11/14、3/31），月營收以次月 10 日為公布日；美股用季底後 45 天（年報 75 天）。
 - 台股網頁版月營收改抓近 7 年（同一次查詢）；快取版本 TW v14、US v17，每檔第一次再查時會重抓一次。
-- 待確認：用真實股票看各項檢查有沒有誤報（特別是 FinMind 的 Equity 是否為權益總額、金融股、有非控制權益的公司）。
+- 使用者測試：2882 資產負債平衡、稅前淨利整排對上（確認 FinMind 的 Equity＝權益總額）；淨利÷EPS 在第 2 季對不上是特別股股利（股東會那季扣），2013Q3 是股票股利追溯調整，屬正常。AAPL 勾稽全對；推估誤差來自規則本身（近四季平均淨利率不含季節性、大成長年之後外推過頭、FY2024Q4 歐盟稅款一次性費用）。
+- 報告頁只在「重要」項目對不上或缺季時顯示橘色提醒；推估誤差目前沒有提醒。
 
 ## 資料進度（2026-12-07）
 
