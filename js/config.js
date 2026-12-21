@@ -125,6 +125,7 @@ export const ESTIMATE = {
 // 另外，平均差超過允差的一半、且 75% 以上都偏同一邊（一直偏高或一直偏低）也提醒。
 // 季度看最近 8 季的「下一季」推估；年度看最近 5 年的「年初推估」。樣本太少（季度 < 4 次、年度 < 3 次）不提醒。
 export const EST_HINT = {
+  enabled: false, // 2026-12-21 暫時關閉：允差未經校準，幾乎每檔都會提醒；校準後再打開
   quarter: { rev: 0.10, eps: 0.20, minN: 4 },
   annual: { rev: 0.12, eps: 0.25, minN: 3 },
   biasShare: 0.75,
