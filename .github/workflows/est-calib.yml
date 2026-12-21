@@ -1,0 +1,34 @@
+# 規則推估誤差提醒的允差校準：只手動執行。結果寫進 data/est-calib.json。
+# 和 tw-alerts 用同一個 concurrency group：兩者不會同時跑，不會一起搶 FinMind 額度（後到的會排隊）。
+name: est-calib
+on:
+  workflow_dispatch:
+    inputs:
+      tw_n:
+        description: '台股取市值前幾名（空白＝80）'
+        required: false
+concurrency: { group: tw-alerts, cancel-in-progress: false }
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: 校準
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          TW_N: ${{ github.event.inputs.tw_n }}
+        run: node tools/batch/est-calib.mjs
+      - name: 存檔
+        if: always()
+        run: |
+          git config user.name "est-calib bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/est-calib.json || true
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "規則推估誤差校準 $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
