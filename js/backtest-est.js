@@ -108,7 +108,7 @@ export function estHint(kind, rows) {
     const lean = Math.max(s.high, s.low) / s.n >= EST_HINT.biasShare;
     if (s.mae > tol || (lean && s.mae > tol / 2)) {
       const dir = lean ? `，${s.n} 次裡${s.high > s.low ? `偏高 ${s.high} 次` : `偏低 ${s.low} 次`}` : '';
-      items.push(`${name} 平均差 ${pct(s.mae)}${dir}`);
+      items.push(`${name === 'EPS' ? 'EPS ' : name}平均差 ${pct(s.mae)}${dir}`);
     }
   }
   if (!items.length) return '';
