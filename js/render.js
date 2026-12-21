@@ -1,5 +1,5 @@
-import { fmt, isNum } from './util.js?v=202612210323';
-import { SCORING } from './config.js?v=202612210323';
+import { fmt, isNum } from './util.js?v=202612210327';
+import { SCORING } from './config.js?v=202612210327';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -215,8 +215,8 @@ export function checkHTML(stock, S, sc, chk, hq, ha, QE, CHECKS, errSummary) {
     return `<td class="ck-fail">✗<br><small>${t}</small></td>`;
   };
   const rowsHTML = CHECKS.map((c) => {
-    if (c.tw && stock.market !== 'TW') return `<tr><th>${esc(c.name)}</th><td colspan="${recent.length}" class="muted">美股現金流量表從稅後淨利開始，不檢查</td></tr>`;
-    if (!chk.anyData[c.key]) return `<tr><th>${esc(c.name)}</th><td colspan="${recent.length}" class="muted">${S.financial && c.key === 'cash' ? '金融業不檢查' : '資料來源沒有這幾個科目，無法檢查'}</td></tr>`;
+    if (c.tw && stock.market !== 'TW') return `<tr><th>${esc(c.name)}</th><td colspan="${recent.length}" class="muted left">美股現金流量表從稅後淨利開始，不檢查</td></tr>`;
+    if (!chk.anyData[c.key]) return `<tr><th>${esc(c.name)}</th><td colspan="${recent.length}" class="muted left">${S.financial && c.key === 'cash' ? '金融業不檢查' : '資料來源沒有這幾個科目，無法檢查'}</td></tr>`;
     return `<tr><th>${esc(c.name)}${c.level === 'major' ? ' <span class="ck-major">重要</span>' : ''}</th>${recent.map((r) => cell(c, r)).join('')}</tr>`;
   }).join('');
   const nMajor = chk.recentMajor.length, nRef = chk.recentRef.length;

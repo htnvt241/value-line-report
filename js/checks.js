@@ -1,7 +1,7 @@
 // 三表勾稽檢查：用會計上一定要成立的關係，檢查抓到的財報數字有沒有對上
 // 對不上不一定是公司財報錯，比較常見的是資料來源漏抓、科目對錯、單位或期間錯。
 // 每項檢查回傳 ok（對上）／fail（對不上）／na（缺資料或不適用）。
-import { isNum, daysBetween } from './util.js?v=202612210323';
+import { isNum, daysBetween } from './util.js?v=202612210327';
 
 const abs = Math.abs;
 const nums = (...v) => v.every(isNum);
@@ -73,11 +73,11 @@ export const CHECKS = [
   },
   {
     key: 'eps', name: '稅後淨利 ÷ EPS ≈ 股數', level: 'ref',
-    why: '用淨利 ÷ EPS 反推的股數，和資料裡的股數差 10% 以上就標出來；可能是股數單位、分割換算或淨利科目有問題。季中大量增資、減資也會造成差異。',
+    why: '用淨利 ÷ EPS 反推的股數，和資料裡的股數差 10% 以上就標出來；可能是股數單位、分割換算或淨利科目有問題。以下情況會正常地對不上：有特別股的公司（EPS 已扣特別股股利，台股多在股東會那一季、也就是第 2 季扣，例如國泰金、富邦金）、配股票股利那年（EPS 會追溯調整）、季中大量增資或減資。',
     run(q) {
       if (!nums(q.netIncome, q.eps, q.shares) || q.shares <= 0 || abs(q.eps) < 0.01) return { s: 'na' };
-      // 淨利太接近 0 時比例沒有意義
-      if (isNum(q.assets) && abs(q.netIncome) < 0.001 * abs(q.assets)) return { s: 'na' };
+      // 淨利太接近 0 時比例沒有意義（用權益比，不用總資產：銀行、保險的總資產很大，用資產會把正常獲利的季度也略過）
+      if (isNum(q.equity) && q.equity > 0 && abs(q.netIncome) < 0.002 * q.equity) return { s: 'na' };
       const implied = q.netIncome / q.eps;
       const r = implied / q.shares - 1;
       return { s: abs(r) <= 0.1 ? 'ok' : 'fail', ratio: r };
