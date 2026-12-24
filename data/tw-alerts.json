@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-24T10:59:54.481Z",
+ "generatedAt": "2026-12-24T19:15:47.512Z",
  "priceDate": {
   "上市": "2026-12-23",
   "上櫃": "2026-12-24"
@@ -13,9 +13,7 @@
   "minProfit": 500000000,
   "minListedDays": 730
  },
- "staleSources": [
-  "twDay"
- ],
+ "staleSources": [],
  "buy": [
   {
    "id": "3260",
