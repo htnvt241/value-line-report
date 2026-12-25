@@ -9,7 +9,7 @@ export const STATES = [
   { key: 'mid', icon: '⚪', name: '看不出差別', cond: '其他', text: '不冷不熱，不必太在意' },
 ];
 const ok = (v) => typeof v === 'number' && isFinite(v);
-// x＝{ t 溫度, br 寬度 %, vx VIX, mg 融資餘額一年增減 %, dv 寬度背離點數, rd 營收擴散 % }
+// x＝{ t 溫度, br 寬度 %, vx VIX, mg 融資餘額（含 ETF）一年增減 %, dv 寬度背離點數, rd 營收擴散 % }
 // 寬度缺少、或寬度 ≥ 20% 而溫度缺少時回傳 null（資料不足不判斷；寬度 < 20% 的兩種判斷用不到溫度）
 // alerts＝完整提醒文字，short＝對應的短句（訊息框用）
 export function judge(x) {
@@ -17,7 +17,7 @@ export function judge(x) {
   const key = x.br < RULE.panicBr ? (ok(x.vx) && x.vx >= RULE.panicVix ? 'panic' : 'low') : x.t < RULE.cold ? 'cheap' : x.t >= RULE.hot ? 'hot' : 'mid';
   const alerts = [], short = [];
   if (key === 'low' && !ok(x.vx)) { alerts.push('VIX 資料不足，無法判斷是否為極度恐慌'); short.push('VIX 資料不足'); }
-  if (ok(x.mg) && x.mg >= RULE.margin) { short.push(`融資一年 +${Math.round(x.mg)}%`); alerts.push(`融資一年增加 ${Math.round(x.mg)}%（≥ ${RULE.margin}%）：市場偏貪婪，之後一年報酬通常較差，但常提早出現`); }
+  if (ok(x.mg) && x.mg >= RULE.margin) { short.push(`融資餘額一年 +${Math.round(x.mg)}%`); alerts.push(`融資餘額（含 ETF）一年增加 ${Math.round(x.mg)}%（≥ ${RULE.margin}%）：市場偏貪婪，之後一年報酬通常較差，但常提早出現`); }
   if (ok(x.dv) && x.dv >= RULE.diverge) { short.push(`寬度背離 ${Math.round(x.dv)} 點`); alerts.push(`寬度背離 ${Math.round(x.dv)} 點：指數創一年新高，但多數股票沒跟上`); }
   if (ok(x.rd) && x.rd >= RULE.rev) { short.push(`營收擴散 ${Math.round(x.rd)}%`); alerts.push(`營收擴散 ${Math.round(x.rd)}%（≥ ${RULE.rev}%）：中長線高點區警訊，但常提早出現`); }
   return { ...STATES.find((s) => s.key === key), alerts, short };

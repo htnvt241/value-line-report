@@ -1,5 +1,5 @@
 // 大盤盈再表溫度計（盈再表頁「大盤溫度計」分頁）：讀 data/thermo-index.json，用 ECharts 畫加權指數＋溫度
-import { judge, latestRev, STATES } from './thermo-signal.js?v=202612251256';
+import { judge, latestRev, STATES } from './thermo-signal.js?v=202612251330';
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let chart = null;
@@ -15,7 +15,7 @@ function nowHTML(x, isWeek) {
   const j = judge(x);
   if (!j) return '<div class="thermo-verdict"><b>今日判斷：資料不足，不判斷</b></div>';
   return `<div class="thermo-verdict k-${j.key}"><div><small>${esc(x.d)} ${isWeek ? '當週' : '收盤'}</small>　<b class="tv-name">${j.icon} ${j.name}</b>　${j.text}</div>
-    <div class="tv-num">溫度 <b>${v1(x.t)}</b>　寬度（站上 40 週線）<b>${v1(x.br, '%')}</b>　VIX <b>${v1(x.vx)}</b>　融資一年增減 <b>${x.mg > 0 ? '+' : ''}${v1(x.mg, '%')}</b></div>
+    <div class="tv-num">溫度 <b>${v1(x.t)}</b>　寬度（站上 40 週線）<b>${v1(x.br, '%')}</b>　VIX <b>${v1(x.vx)}</b>　融資餘額（含 ETF）一年增減 <b>${x.mg > 0 ? '+' : ''}${v1(x.mg, '%')}</b></div>
     ${j.alerts.map((t) => `<div class="tv-alert">⚠️ 留意：${esc(t)}</div>`).join('')}</div>`;
 }
 function ruleHTML(x) {
@@ -23,7 +23,7 @@ function ruleHTML(x) {
   return `<p><b>判斷規則</b>（由上往下看，符合就採用；Telegram 通知用同一套）：</p>
     <table class="thermo-bt thermo-rule"><thead><tr><th>狀況</th><th>判斷</th><th>怎麼做</th></tr></thead><tbody>
     ${STATES.map((s) => `<tr class="${j && j.key === s.key ? 'on' : ''}"><td>${esc(s.cond)}</td><td><b>${s.icon} ${s.name}</b>${j && j.key === s.key ? ' ← 目前' : ''}</td><td>${s.text}</td></tr>`).join('')}</tbody></table>
-    <p>寬度＝站上 40 週線的股票比例。VIX＝美國股市的恐慌指數。融資一年增加 30% 以上，寬度背離 10 點以上，或營收擴散 60% 以上時，會另外加「⚠️ 留意」。</p>`;
+    <p>寬度＝站上 40 週線的股票比例。VIX＝美國股市的恐慌指數。融資餘額（含 ETF）一年增加 30% 以上，寬度背離 10 點以上，或營收擴散 60% 以上時，會另外加「⚠️ 留意」。</p>`;
 }
 
 function loadECharts() {
@@ -94,7 +94,9 @@ export async function renderThermo(el, onPick) {
         <p>低於淑價／高於貴價：當週股價 ≤ 淑價、≥ 貴價的家數比例。大盤預期年報酬：各檔預期報酬依市值加權平均（IRR 法的股票用淑價、貴價推估）。${approx}</p>
         <p>營收擴散（最下方小圖）：當週市值前 ${d.top} 名中，「近 3 個月營收年增率」高於「近 12 個月營收年增率」的公司比例，也就是營收成長正在加速的公司占多少。高於 50% 代表多數公司營收成長在加速、低於 50% 代表多數在減速。60% 以上（淡紅區）代表景氣動能接近高峰，30% 以下（淡藍區）接近谷底。月營收最晚次月 10 日公布，所以每月的結果從次月 11 日起才計入，不會偷看未來。</p>
         <p>站上 40 週線（市場寬度，紫色虛線）：當週市值前 ${d.top} 名股票中，股價高於自己 40 週均線（約 200 日線）的家數比例，含算不出淑貴價的股票。和估值無關，看的是「多少股票已經跌破長期趨勢」：比例極低代表幾乎所有股票都被賣過一輪，常是中線低點；加權指數接近高點、比例卻一路下滑，代表行情只靠少數權值股撐住。</p>
-        <p>2017/3 以前：財報年數不夠，算不出淑價、貴價與溫度，圖上只有加權指數、寬度、VIX、融資（2002 年起）。其中 2013/10 以前沒有股數資料，寬度改取近 13 週成交值前 300 檔（含後來下市的公司；2000～2003 年只有約 150～260 檔），和之後的算法約差 5 個百分點，屬近似值。寬度用未還原除權息的股價。VIX 用台股收盤時已知的前一個美股交易日收盤。</p>
+        <p>2017/3 以前：財報年數不夠，算不出淑價、貴價與溫度，圖上只有加權指數、寬度、VIX、融資餘額（2002 年起）。其中 2013/10 以前沒有股數資料，寬度改取近 13 週成交值前 300 檔（含後來下市的公司；2000～2003 年只有約 150～260 檔），和之後的算法約差 5 個百分點，屬近似值。寬度用未還原除權息的股價。VIX 用台股收盤時已知的前一個美股交易日收盤。</p>
+        <p><b>融資餘額不是融資維持率</b>：這裡用的「融資餘額（含 ETF）」是市場上借錢買股票的總金額，看它一年增加多少，判斷是否太貪婪。它包含 ETF，若 ETF 融資增加較快，警訊可能偏早出現。融資維持率則是股票市值相對於借款的比例，看離斷頭有多近，<b>溫度計沒有使用</b>，因為扣除 ETF 的維持率沒有完整的官方歷史資料，無法回測。</p>
+        <p>想人工對照時，可看 <a href="https://www.wantgoo.com/stock/margin-trading/exclude-etf/taiex" target="_blank" rel="noopener">玩股網：上市扣除 ETF 的大盤融資維持率</a>。注意：融資追繳門檻自 2026/11/24 起由 130% 降為 120%，市場常用的低點參考值 135%、133% 照比例換算約為 125%、123%。這只是數學換算，還沒有歷史可以驗證；主管機關也表示之後可能調回 130%，屆時參考值要跟著改回。</p>
         <p>${skipped}候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
       </details>
       ${adviceHTML(adv, cur)}
@@ -128,7 +130,7 @@ export async function renderThermo(el, onPick) {
         const j = judge(w);
         const vd = `<div style="margin:4px 0;padding:4px 8px;border-left:4px solid ${j ? VCOL[j.key] : '#94a3b8'};background:#f8fafc;line-height:1.6">當週判斷：<b>${j ? `${j.icon} ${j.name}` : '資料不足，不判斷'}</b>${j && j.short.length ? `<br><span style="color:#b45309">⚠️ 留意：${j.short.join('、')}</span>` : ''}</div>`;
         const pad = '<span style="display:inline-block;width:24px"></span>';
-        const mv = `${pad}VIX：${w.vx ?? '—'}　融資一年：${w.mg == null ? '—' : `${w.mg > 0 ? '+' : ''}${w.mg}%`}<br>`;
+        const mv = `${pad}VIX：${w.vx ?? '—'}<br>${pad}融資餘額（含 ETF）一年：${w.mg == null ? '—' : `${w.mg > 0 ? '+' : ''}${w.mg}%`}<br>`;
         const ixL = li(COL.ix, '加權指數', Math.round(w.ix).toLocaleString()), brL = li(COL.br, '站上 40 週線', `${w.br ?? '—'}%`, '2px dashed');
         if (old(w)) return `<b>${w.d}</b>${w.m === 'v' ? '（寬度為近似值）' : ''}<br>${vd}${ixL}${brL}${mv}${pad}納入 ${w.n} 檔${w.m === 'v' ? '（依成交值挑選）' : ''}<br>${pad}<span style="color:#94a3b8">這段期間沒有溫度、淑價、貴價資料</span>`;
         return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>${vd}`
