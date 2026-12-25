@@ -77,6 +77,12 @@
 
 - 🔥 獲利暴衝中、🎢 獲利大起大落，只提醒、不影響合格條件。規則在 tools/batch/cycle-risk.mjs，tw-alerts.mjs 寫進 tw-alerts.json 的 risk 欄；Telegram 買點分組顯示，網站買點與未合格兩張表有「景氣風險」欄。回測見 README「已做過的評估」。
 
+## 大盤溫度計新判斷規則（2026-12-25）
+
+- 規則在 js/thermo-signal.js（網站、Telegram、批次共用）。tw-thermo.mjs 每次多抓 1 次 FinMind 融資（TaiwanStockTotalMarginPurchaseShortSale）與 1 次 CBOE VIX；抓不到時沿用上次存檔。
+- thermo-index.json：每週新增 mg（融資一年增減 %）、vx（VIX）、dv（寬度背離點數）；now 新增 br、ix、vx、vxD、mg、dv。
+- 頁面：圖上方「今日判斷」；應用建議加規則表、2000～2012 年檢驗，重點用 **紅字**、==黃底== 標記（文字在 thermo-backtest.mjs）；「高於貴價」線改桃紅 #be185d，訊息框名稱與線同色。
+
 ## 待辦
 
 

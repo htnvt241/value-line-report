@@ -14,6 +14,7 @@ const { loadTW, fm } = await import(path.join(ROOT, 'js/data-tw.js'));
 const { attachTwUnusual } = await import(path.join(ROOT, 'js/twxbrl.js'));
 const { historySteps } = await import(path.join(ROOT, 'js/yrz.js'));
 const { splitMismatch } = await import(path.join(ROOT, 'js/twsplit.js'));
+const { divergence } = await import(path.join(ROOT, 'js/thermo-signal.js'));
 
 const POOL = +(process.env.POOL || 500);
 const TOP = +(process.env.TOP || 300);
@@ -142,6 +143,20 @@ const ref = files.find((s) => s.id === '2330') || files[0];
 const taiexRaw = await fm('TaiwanStockPrice', 'TAIEX', START, TOKEN).catch(() => []);
 const taiex = weekly(taiexRaw.filter((p) => p.close > 0).map((p) => [p.date, p.close]));
 const tx = new Map(taiex.map(([d, c]) => [d, c]));
+// 融資餘額（金額）一年增減 % 與美國 VIX：判斷貪婪／恐慌用。各抓 1 次；抓不到時沿用上次存檔的週資料
+const wkOf = (d) => Math.floor((Date.parse(d + 'T00:00:00Z') / 86400000 + 3) / 7);
+const old = (() => { try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch { return {}; } })();
+const oldWk = new Map((old.weeks || []).map((w) => [w.d, w]));
+const mgRaw = (await fm('TaiwanStockTotalMarginPurchaseShortSale', null, '2012-01-01', TOKEN).catch((e) => { console.log('融資抓取失敗：' + e.message); return []; }))
+  .filter((r) => r.name === 'MarginPurchaseMoney' && r.TodayBalance > 0).map((r) => [r.date, r.TodayBalance]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+const vxRaw = await fetch('https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv', { signal: AbortSignal.timeout(60000) })
+  .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+  .then((t) => t.trim().split(/\r?\n/).slice(1).map((l) => { const c = l.split(','), [m, dd, y] = c[0].split('/'); return [`${y}-${m}-${dd}`, +c[4]]; }).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x[0]) && x[1] > 0))
+  .catch((e) => { console.log('VIX 抓取失敗：' + e.message); return []; });
+const lastPerWeek = (arr) => new Map(arr.map(([d, v]) => [wkOf(d), v])); // 每週最後一筆（和 2000～2012 回測相同）
+const mgW = lastPerWeek(mgRaw), vxW = lastPerWeek(vxRaw);
+const near = (m, k) => m.get(k) ?? m.get(k - 1) ?? null; // 連假整週沒資料時用前一週
+const mgChg = (k, v = near(mgW, k)) => { const p = near(mgW, k - 52); return v && p ? +((v / p - 1) * 100).toFixed(1) : null; };
 const weeks = [];
 const names = Object.fromEntries(files.map((s) => [s.id, s.name]));
 for (const [d] of ref ? ref.w : []) {
@@ -162,8 +177,10 @@ for (const [d] of ref ? ref.w : []) {
   const br = bt.length >= 100 ? +(bt.filter((r) => r.ab).length / bt.length * 100).toFixed(1) : null;
   const rvs = bt.map((r) => (revMom[r.id] ? revAt(revMom[r.id], d) : null)).filter((v) => v != null);
   const rd = rvs.length >= 100 ? +(rvs.filter(Boolean).length / rvs.length * 100).toFixed(1) : null;
+  const ix = pick(tx) ?? (oldWk.get(d) || {}).ix ?? null; // 加權指數抓不到時沿用上次存檔
+  const mg = mgRaw.length ? mgChg(wkOf(d)) : (oldWk.get(d) || {}).mg ?? null, vx = vxRaw.length ? near(vxW, wkOf(d)) : (oldWk.get(d) || {}).vx ?? null;
   weeks.push({
-    d, ix: pick(tx) ?? null, t: temp == null ? null : +temp.toFixed(1), br, rd, n: u.length, np: pcts.length,
+    d, ix, mg, vx, dv: divergence(weeks, ix, br), t: temp == null ? null : +temp.toFixed(1), br, rd, n: u.length, np: pcts.length,
     b: +(below.length / u.length * 100).toFixed(1), a: +(above.length / u.length * 100).toFixed(1), er: +(er * 100).toFixed(2),
     bl: below.map((r) => r.id), al: above.map((r) => r.id),
   });
@@ -171,7 +188,6 @@ for (const [d] of ref ? ref.w : []) {
 // 今日溫度：週資料要等各檔財報輪流更新（最多約 7 天）才有最新一週，所以另用證交所／櫃買中心最新收盤價（tw-universe-src.json，不耗 FinMind 額度）
 // 依同一套公式算一筆「最新交易日」的溫度，給 Telegram 通知用。股數剛變更（分割、減資）還沒重算的股票不計入。
 const rocYmd = (v) => (/^\d{7}$/.test(String(v ?? '')) ? `${+String(v).slice(0, 3) + 1911}-${String(v).slice(3, 5)}-${String(v).slice(5, 7)}` : null);
-const wkOf = (d) => Math.floor((Date.parse(d + 'T00:00:00Z') / 86400000 + 3) / 7);
 const lastDate = (arr) => (arr || []).map((x) => rocYmd(x.Date)).filter(Boolean).sort().pop() || null;
 const now = (() => {
   const d = lastDate(src.twDay), dOtc = lastDate(src.otcDay);
@@ -188,7 +204,23 @@ const now = (() => {
   const u = live.sort((a, b) => b.mcap - a.mcap).slice(0, TOP);
   const pcts = u.map((r) => r.pct).filter((v) => v != null).sort((a, b) => a - b);
   if (u.length < TOP * 0.9 || pcts.length < TOP * 0.8) return null; // 資料不足就不給數字
-  return { d, t: +pcts[Math.floor(pcts.length / 2)].toFixed(1), n: u.length, np: pcts.length,
+  // 今日寬度：最新收盤價是否高於自己 40 週均線（前 39 週收盤＋今天）
+  const bl = [];
+  for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.json'))) {
+    const s = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')), c = close[s.id], sh = shNow[s.id];
+    if (!c || !sh || !s.w || !s.shares || !s.shares.length || splitMismatch(s.shares[s.shares.length - 1][1], sh)) continue;
+    const h = s.w.filter(([x]) => wkOf(x) < wkOf(d)).slice(-39);
+    if (h.length < 39 || days(h[38][0], d) > 21) continue;
+    bl.push({ mcap: c * sh, ab: c > (h.reduce((a, x) => a + x[1], 0) + c) / 40 });
+  }
+  const bt = bl.sort((a, b) => b.mcap - a.mcap).slice(0, TOP);
+  const br = bt.length >= TOP * 0.9 ? +(bt.filter((x) => x.ab).length / bt.length * 100).toFixed(1) : null;
+  const upTo = (arr, lim) => { const x = arr.filter((y) => y[0] <= d).pop(); return x && days(x[0], d) <= lim ? x : null; };
+  const vxN = upTo(vxRaw, 7), mgN = upTo(mgRaw, 10), ixN = upTo(taiexRaw.filter((p) => p.close > 0).map((p) => [p.date, p.close]), 0);
+  const ow = old.now && old.now.d === d ? old.now : {}; // 同一天重跑、來源暫時抓不到時沿用
+  return { d, br: br, ix: ixN ? ixN[1] : ow.ix ?? null, vx: vxN ? vxN[1] : ow.vx ?? null, vxD: vxN ? vxN[0] : ow.vxD ?? null, mg: mgN ? mgChg(wkOf(d), mgN[1]) : ow.mg ?? null,
+    dv: ixN ? divergence(weeks.filter((w) => wkOf(w.d) < wkOf(d)), ixN[1], br) : ow.dv ?? null,
+    t: +pcts[Math.floor(pcts.length / 2)].toFixed(1), n: u.length, np: pcts.length,
     b: +(u.filter((r) => r.c <= r.ch).length / u.length * 100).toFixed(1), a: +(u.filter((r) => r.c >= r.pr).length / u.length * 100).toFixed(1) };
 })();
 console.log('今日溫度：', JSON.stringify(now));

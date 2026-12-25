@@ -1,7 +1,29 @@
 // 大盤盈再表溫度計（盈再表頁「大盤溫度計」分頁）：讀 data/thermo-index.json，用 ECharts 畫加權指數＋溫度
+import { judge, STATES } from './thermo-signal.js?v=202612251234';
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let chart = null;
+// 線的顏色：圖例、線、訊息框名稱共用（「高於貴價」用桃紅，避免和橘色的溫度線混淆）
+const COL = { ix: '#334155', t: '#ea580c', b: '#16a34a', a: '#be185d', br: '#7c3aed', rd: '#0891b2' };
+// 重點標記：**…** 紅色粗體、==…== 黃底（文字來自 thermo-advice.json）
+const mark = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b class="hl-red">$1</b>').replace(/==(.+?)==/g, '<mark class="hl-y">$1</mark>');
+const v1 = (v, u = '') => (v == null ? '資料不足' : `${v}${u}`);
+
+// 「今日判斷」：最新交易日的收盤資料（now）；沒有時用最近一週
+function nowHTML(x, isWeek) {
+  const j = judge(x);
+  if (!j) return '<div class="thermo-verdict"><b>今日判斷：資料不足，不判斷</b></div>';
+  return `<div class="thermo-verdict k-${j.key}"><div><small>${esc(x.d)} ${isWeek ? '當週' : '收盤'}</small>　<b class="tv-name">${j.icon} ${j.name}</b>　${j.text}</div>
+    <div class="tv-num">溫度 <b>${v1(x.t)}</b>　寬度（站上 40 週線）<b>${v1(x.br, '%')}</b>　VIX <b>${v1(x.vx)}</b>　融資一年增減 <b>${x.mg > 0 ? '+' : ''}${v1(x.mg, '%')}</b></div>
+    ${j.alerts.map((t) => `<div class="tv-alert">⚠️ 留意：${esc(t)}</div>`).join('')}</div>`;
+}
+function ruleHTML(x) {
+  const j = judge(x);
+  return `<p><b>判斷規則</b>（由上往下看，符合就採用；Telegram 通知用同一套）：</p>
+    <table class="thermo-bt thermo-rule"><thead><tr><th>狀況</th><th>判斷</th><th>怎麼做</th></tr></thead><tbody>
+    ${STATES.map((s) => `<tr class="${j && j.key === s.key ? 'on' : ''}"><td>${esc(s.cond)}</td><td><b>${s.icon} ${s.name}</b>${j && j.key === s.key ? ' ← 目前' : ''}</td><td>${s.text}</td></tr>`).join('')}</tbody></table>
+    <p>寬度＝站上 40 週線的股票比例。VIX＝美國股市的恐慌指數。融資一年增加 30% 以上，或寬度背離 10 點以上時，會另外加「⚠️ 留意」。</p>`;
+}
 
 function loadECharts() {
   if (window.echarts) return Promise.resolve(window.echarts);
@@ -13,17 +35,20 @@ function loadECharts() {
 }
 
 // 「應用建議」：每年由 thermo-backtest 批次回測後更新 data/thermo-advice.json
-function adviceHTML(a) {
+function adviceHTML(a, x) {
   if (!a) return '<details class="muted"><summary>應用建議</summary><p>回測結果還沒產生。</p></details>';
   const sg = (v) => (v > 0 ? '+' : '') + v + '%';
   const row = (k) => { const x = a.stats[52][k], z = a.stats[26][k]; return x && x.weeks ? `<tr><td>${esc(x.label)}</td><td>${x.weeks}</td><td>${sg(z.avg)}</td><td>${z.up}%</td><td>${sg(x.avg)}</td><td>${x.up}%</td><td>${sg(x.worst)}</td></tr>` : ''; };
   return `<details class="muted thermo-advice"><summary>應用建議</summary>
+    <p class="hl-key">看重點：<b class="hl-red">紅字</b>＝要小心的事，<mark class="hl-y">黃底</mark>＝可以怎麼用。</p>
+    ${ruleHTML(x)}
     <p>分析日期：<b>${esc(a.date)}</b>（資料 ${esc(a.from)}～${esc(a.to)}，約 ${a.years} 年，${a.stocks} 檔；每年 1 月自動重新回測一次）</p>
-    <ul>${a.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-    ${a.revenue ? `<p>營收擴散（資料 ${esc(a.revenue.from)} 起）：</p><ul>${a.revenue.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-    ${a.breadth ? `<p>市場寬度（站上 40 週線比例，資料 ${esc(a.breadth.from)} 起）：</p><ul>${a.breadth.advice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-    <p>注意事項：</p>
-    <ul>${a.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    <p><b>溫度</b>：</p><ul>${a.advice.map((t) => `<li>${mark(t)}</li>`).join('')}</ul>
+    ${a.revenue ? `<p><b>營收擴散</b>（資料 ${esc(a.revenue.from)} 起）：</p><ul>${a.revenue.advice.map((t) => `<li>${mark(t)}</li>`).join('')}</ul>` : ''}
+    ${a.breadth ? `<p><b>市場寬度</b>（站上 40 週線比例，資料 ${esc(a.breadth.from)} 起）：</p><ul>${a.breadth.advice.map((t) => `<li>${mark(t)}</li>`).join('')}</ul>` : ''}
+    ${a.study ? `<p><b>2000～2012 年檢驗</b>（${esc(a.study.date)} 一次性研究，數字固定）：</p><ul>${a.study.advice.map((t) => `<li>${mark(t)}</li>`).join('')}</ul>` : ''}
+    <p><b>注意事項</b>：</p>
+    <ul>${a.notes.map((t) => `<li>${mark(t)}</li>`).join('')}</ul>
     <table class="thermo-bt"><thead><tr><th>當週溫度</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead>
       <tbody>${['cold', 'mid1', 'mid2', 'hot', 'all'].map(row).join('')}</tbody></table>
     ${a.breadth ? `<table class="thermo-bt"><thead><tr><th>站上 40 週線</th><th>週數</th><th>半年後平均</th><th>半年後上漲機率</th><th>一年後平均</th><th>一年後上漲機率</th><th>一年後最差</th></tr></thead><tbody>${['low', 'b2', 'b3', 'b4', 'high', 'all'].map((k) => { const x = a.breadth.stats[52][k], z = a.breadth.stats[26][k]; return x && x.weeks ? `<tr><td>${esc(x.label)}</td><td>${z.weeks}</td><td>${sg(z.avg)}</td><td>${z.up}%</td><td>${sg(x.avg)}</td><td>${x.up}%</td><td>${sg(x.worst)}</td></tr>` : ''; }).join('')}</tbody></table>` : ''}
@@ -49,13 +74,15 @@ export async function renderThermo(el, onPick) {
   const approx = d.approxBefore ? `${d.approxBefore} 年以前的常利用近似法（觀測站 XBRL 財報從 2013 年起才有，且每檔建檔範圍不同），僅供參考。` : '';
   const building = (d.tried ?? d.built) < d.pool ? `<p class="muted">歷史資料建檔中：已建 ${d.built}／${d.pool} 檔（候選池＝目前市值前 ${d.pool} 名），建完前溫度只代表已建的股票。</p>` : '';
   const skipped = d.tried != null && d.tried > d.built ? `另有 ${d.tried - d.built} 檔因上市時間太短（盈再表需要多年財報）、長期虧損等原因算不出淑價貴價，不計入溫度。` : '';
+  const cur = d.now && judge(d.now) ? d.now : last;
   const note = el.parentElement && el.parentElement.querySelector('.thermo-note');
   if (note) note.innerHTML = building;
   el.innerHTML = `
     <section class="report thermo">
       <h2>大盤盈再表溫度計 <small class="muted">台股 每週｜當時市值前 ${d.top} 名</small></h2>
       ${note ? '' : building}
-      <div class="thermo-now"><span class="thermo-scale">加權指數刻度：<button type="button" data-scale="value" class="on">等距</button><button type="button" data-scale="log">對數</button></span>${last ? `<b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 80 ? 'bad' : last.t <= 20 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　站上 40 週線 <b class="${last.br != null && last.br < 20 ? 'ok' : ''}">${last.br ?? '—'}%</b>　營收擴散 <b>${last.rd ?? '—'}%</b>　大盤預期年報酬 ${last.er}%` : ''}</div>
+      ${nowHTML(cur, cur === last)}
+      <div class="thermo-now"><span class="thermo-scale">加權指數刻度：<button type="button" data-scale="value" class="on">等距</button><button type="button" data-scale="log">對數</button></span>${last ? `<small class="muted">最近一週</small> <b>${esc(last.d)}</b>　加權指數 <b>${Math.round(last.ix).toLocaleString()}</b>　溫度 <b class="${last.t >= 75 ? 'bad' : last.t < 25 ? 'ok' : ''}">${last.t ?? '—'}</b>　低於淑價 ${last.b}%　高於貴價 ${last.a}%　站上 40 週線 <b class="${last.br != null && last.br < 20 ? 'ok' : ''}">${last.br ?? '—'}%</b>　營收擴散 <b>${last.rd ?? '—'}%</b>　大盤預期年報酬 ${last.er}%` : ''}</div>
       <div class="thermo-chart"></div>
       <div class="thermo-pick muted">點圖上任一週，下面會列出那一週低於淑價、高於貴價的股票。</div>
       <details class="muted"><summary>溫度怎麼算</summary>
@@ -65,7 +92,7 @@ export async function renderThermo(el, onPick) {
         <p>站上 40 週線（市場寬度，紫色虛線）：當週市值前 ${d.top} 名股票中，股價高於自己 40 週均線（約 200 日線）的家數比例，含算不出淑貴價的股票。和估值無關，看的是「多少股票已經跌破長期趨勢」：比例極低代表幾乎所有股票都被賣過一輪，常是中線低點；加權指數接近高點、比例卻一路下滑，代表行情只靠少數權值股撐住。</p>
         <p>${skipped}候選池是「目前」市值前 ${d.pool} 名，過去曾是大型股、但現在已不在前 ${d.pool} 名的公司沒有納入，早期年份可能略為偏熱。僅供研究參考，不構成投資建議。</p>
       </details>
-      ${adviceHTML(adv)}
+      ${adviceHTML(adv, cur)}
     </section>`;
   const box = el.querySelector('.thermo-chart');
   if (chart) chart.dispose();
@@ -90,8 +117,14 @@ export async function renderThermo(el, onPick) {
       trigger: 'axis', axisPointer: { type: 'cross' },
       formatter: (ps) => {
         const w = W[ps[0].dataIndex];
-        return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>加權指數：<b>${Math.round(w.ix).toLocaleString()}</b><br>溫度：<b>${w.t ?? '—'}</b><br>`
-          + `低於淑價：${w.b}%（${w.bl.length} 檔）<br>高於貴價：${w.a}%（${w.al.length} 檔）<br>站上 40 週線：${w.br ?? '—'}%<br>營收擴散：${w.rd ?? '—'}%<br>大盤預期年報酬：${w.er}%<br>納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
+        // 名稱與數字用和線相同的顏色，前面加一小段線（溫度粗線、寬度虛線）
+        const li = (c, name, val, st = '1.5px solid') => `<span style="display:inline-block;width:18px;border-top:${st} ${c};vertical-align:middle;margin-right:6px"></span><span style="color:${c};font-weight:600">${name}：${val}</span><br>`;
+        const pad = '<span style="display:inline-block;width:24px"></span>';
+        return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>`
+          + li(COL.ix, '加權指數', Math.round(w.ix).toLocaleString()) + li(COL.t, '溫度', w.t ?? '—', '3px solid')
+          + li(COL.br, '站上 40 週線', `${w.br ?? '—'}%`, '2px dashed') + li(COL.a, '高於貴價', `${w.a}%（${w.al.length} 檔）`) + li(COL.b, '低於淑價', `${w.b}%（${w.bl.length} 檔）`)
+          + li(COL.rd, '營收擴散', `${w.rd ?? '—'}%`)
+          + `${pad}大盤預期年報酬：${w.er}%<br>${pad}VIX：${w.vx ?? '—'}　融資一年：${w.mg == null ? '—' : `${w.mg > 0 ? '+' : ''}${w.mg}%`}<br>${pad}納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
       },
     },
     legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %', '站上40週線 %', '營收擴散 %'] },
@@ -111,16 +144,16 @@ export async function renderThermo(el, onPick) {
       { type: 'slider', xAxisIndex: [0, 1, 2], startValue: startIdx, bottom: 8, height: 36, brushSelect: false, filterMode: 'filter' },
     ],
     series: [
-      { name: '加權指數', type: 'line', data: W.map((w) => w.ix), showSymbol: false, itemStyle: { color: '#334155' }, lineStyle: { width: 1.5, color: '#334155' } },
+      { name: '加權指數', type: 'line', data: W.map((w) => w.ix), showSymbol: false, itemStyle: { color: COL.ix }, lineStyle: { width: 1.5, color: COL.ix } },
       {
-        name: '溫度', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.t), showSymbol: false, itemStyle: { color: '#ea580c' }, lineStyle: { width: 2, color: '#ea580c' },
+        name: '溫度', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.t), showSymbol: false, itemStyle: { color: COL.t }, lineStyle: { width: 3, color: COL.t },
         markArea: { silent: true, data: [[{ yAxis: 0, itemStyle: { color: 'rgba(37,99,235,0.08)' } }, { yAxis: 20 }], [{ yAxis: 80, itemStyle: { color: 'rgba(220,38,38,0.08)' } }, { yAxis: 100 }]] },
       },
-      { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b), showSymbol: false, itemStyle: { color: '#16a34a' }, lineStyle: { width: 1, color: '#16a34a' } },
-      { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, itemStyle: { color: '#dc2626' }, lineStyle: { width: 1, color: '#dc2626' } },
-      { name: '站上40週線 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.br ?? null), showSymbol: false, itemStyle: { color: '#7c3aed' }, lineStyle: { width: 1.5, color: '#7c3aed', type: 'dashed' } },
+      { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b), showSymbol: false, itemStyle: { color: COL.b }, lineStyle: { width: 1, color: COL.b } },
+      { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a), showSymbol: false, itemStyle: { color: COL.a }, lineStyle: { width: 1, color: COL.a } },
+      { name: '站上40週線 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.br ?? null), showSymbol: false, itemStyle: { color: COL.br }, lineStyle: { width: 1.5, color: COL.br, type: 'dashed' } },
       {
-        name: '營收擴散 %', type: 'line', xAxisIndex: 2, yAxisIndex: 2, data: W.map((w) => w.rd ?? null), showSymbol: false, itemStyle: { color: '#0891b2' }, lineStyle: { width: 1.5, color: '#0891b2' },
+        name: '營收擴散 %', type: 'line', xAxisIndex: 2, yAxisIndex: 2, data: W.map((w) => w.rd ?? null), showSymbol: false, itemStyle: { color: COL.rd }, lineStyle: { width: 1.5, color: COL.rd },
         markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#94a3b8', type: 'dashed' }, data: [{ yAxis: 50 }] },
         markArea: { silent: true, data: [[{ yAxis: 0, itemStyle: { color: 'rgba(37,99,235,0.07)' } }, { yAxis: 30 }], [{ yAxis: 60, itemStyle: { color: 'rgba(220,38,38,0.07)' } }, { yAxis: 100 }]] },
       },
@@ -139,7 +172,7 @@ export async function renderThermo(el, onPick) {
     const idx = chart.convertFromPixel({ xAxisIndex: 0 }, pt)[0];
     const w = W[Math.max(0, Math.min(W.length - 1, Math.round(idx)))];
     if (!w) return;
-    pick.innerHTML = `<b>${w.d}</b>　溫度 ${w.t ?? '—'}　站上 40 週線 ${w.br ?? '—'}%<br><span class="ok">低於淑價（${w.bl.length}）：</span>${list(w.bl)}<br><span class="bad">高於貴價（${w.al.length}）：</span>${list(w.al)}`;
+    pick.innerHTML = `<b>${w.d}</b>　溫度 ${w.t ?? '—'}　站上 40 週線 ${w.br ?? '—'}%<br><span class="ok">低於淑價（${w.bl.length}）：</span>${list(w.bl)}<br><span style="color:${COL.a}">高於貴價（${w.al.length}）：</span>${list(w.al)}`;
     pick.querySelectorAll('[data-pick]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); onPick(a.dataset.pick); }));
   });
   window.addEventListener('resize', () => chart && chart.resize());

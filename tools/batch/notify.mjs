@@ -1,12 +1,13 @@
 // 台股到價清單 → Telegram 通知
 // 規則：清單（買點或賣點）有股票 → 每個交易日收盤資料更新後通知一次；
-//       訊息最前面附「今日大盤溫度計」（偏高／偏低／看不出差別）；
+//       訊息最前面附「今日大盤溫度計」（規則見 js/thermo-signal.js）；
 //       清單是空的 → 只在每週五（台灣時間）通知一次「本週無到價股票」。
 // 需要 GitHub Secrets：TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID；沒設定就略過。
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const { judge } = await import(path.join(ROOT, 'js/thermo-signal.js'));
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN, CHAT = process.env.TELEGRAM_CHAT_ID;
 const SITE = 'https://htnvt241.github.io/value-line-report/?view=yrz&p=alerts';
 const STATE = path.join(ROOT, 'data/notify-state.json');
@@ -26,22 +27,22 @@ const px = (v) => (v >= 1000 ? Math.round(v).toLocaleString() : (+v).toFixed(v >
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const lines = (rows, f) => rows.slice(0, MAX).map(f).join('\n') + (rows.length > MAX ? `\n…等共 ${rows.length} 檔` : '');
 
-// 今日大盤溫度計：放在訊息最前面。冷熱分界與說法依 data/thermo-advice.json（thermo-backtest.mjs 每年回測）
+// 今日大盤溫度計：放在訊息最前面。判斷規則在 js/thermo-signal.js（和網站共用）
 function thermoText() {
   const head = '<b>今日大盤溫度計(盈再表)</b>';
   const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data', f), 'utf8')); } catch { return null; } };
   const idx = read('thermo-index.json'), adv = read('thermo-advice.json') || {};
   const now = idx && idx.now;
   if (!now || now.t == null || now.d !== priceDate) return `${head}\n資料不足，今天不判斷`;
-  const cold = adv.cold ?? 25, hot = adv.hot ?? 75;
-  let s = `${head}\n`;
-  if (now.t >= hot) s += `🔴 <b>偏高</b>（${now.t} 度）：大盤過熱，小心追高與反轉`;
-  else if (now.t < cold) s += `🟢 <b>偏低</b>（${now.t} 度）：歷史上相對好的進場時機`;
-  else s += `⚪ <b>看不出差別</b>（${now.t} 度）：不冷不熱，不必太在意`;
-  s += `\n0 最冷、100 最熱；${cold} 以下偏低、${hot} 以上偏高`;
+  const j = judge(now);
+  if (!j) return `${head}\n資料不足，今天不判斷`;
+  const n0 = (v, u = '') => (v == null ? '資料不足' : `${Math.round(v * 10) / 10}${u}`);
+  let s = `${head}\n${j.icon} <b>${j.name}</b>：${j.text}`;
+  s += `\n溫度 ${n0(now.t)}｜寬度 ${n0(now.br, '%')}｜VIX ${n0(now.vx)}`;
+  for (const a of j.alerts) s += `\n⚠️ 留意：${a}`;
   // 營收擴散在警戒區才多提醒一行（回測：60% 以上之後一年報酬明顯變差）
   const w = [...idx.weeks].reverse().find((x) => x.rd != null), hi = adv.revenue && adv.revenue.high;
-  if (w && hi && w.rd >= hi && (Date.parse(now.d) - Date.parse(w.d)) / 86400000 <= 21) s += `\n⚠️ 另外，營收擴散 ${Math.round(w.rd)}%（≥ ${hi}%）：中長線高點區警訊，但常提早出現`;
+  if (w && hi && w.rd >= hi && (Date.parse(now.d) - Date.parse(w.d)) / 86400000 <= 21) s += `\n⚠️ 留意：營收擴散 ${Math.round(w.rd)}%（≥ ${hi}%）：中長線高點區警訊，但常提早出現`;
   return s;
 }
 
