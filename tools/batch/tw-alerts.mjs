@@ -16,6 +16,7 @@ const { attachTwUnusual } = await import(path.join(ROOT, 'js/twxbrl.js'));
 const { buildYrz, YRZ, historySteps } = await import(path.join(ROOT, 'js/yrz.js'));
 
 const { splitMismatch } = await import(path.join(ROOT, 'js/twsplit.js'));
+const { cycleRisk } = await import(path.join(ROOT, 'tools/batch/cycle-risk.mjs'));
 
 const TOP = +(process.env.TOP || 200);          // 到價清單看市值前幾名
 const UNIVERSE = +(process.env.UNIVERSE || 500); // 財報資料準備到前幾名（大盤溫度計的候選池）
@@ -191,6 +192,11 @@ for (const x of todo.slice(0, BUDGET)) {
 saveFund();
 
 // ===== (3) 到價清單 =====
+const riskOf = (x) => {
+  let s = null;
+  try { s = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/thermo', `${x.id}.json`), 'utf8')); } catch {}
+  return cycleRisk(s, x.date || today);
+};
 const buy = [], sell = [], near = [];
 let covered = 0;
 for (const x of all.slice(0, TOP)) {
@@ -207,6 +213,7 @@ for (const x of all.slice(0, TOP)) {
     lastQ: f.lastQ, industry: f.industry,
   };
   if (x.close <= f.cheap) {
+    row.risk = riskOf(x); // 景氣風險標示：只提醒，不影響合格條件
     const fails = [];
     if (!(f.reinvest != null && f.reinvest < RULE.maxReinvest)) fails.push('盈再率');
     if (!(f.payMin != null && f.payMin > RULE.minPayout)) fails.push('配息率');

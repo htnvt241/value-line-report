@@ -31,7 +31,13 @@
    "profitT": 35028,
    "roe": 0.818,
    "lastQ": "2026Q3",
-   "industry": "半導體業"
+   "industry": "半導體業",
+   "risk": {
+    "kind": "hot",
+    "infl": 11.91,
+    "yoy": 2.168,
+    "swing": 56291.667
+   }
   },
   {
    "id": "5289",
@@ -49,7 +55,13 @@
    "profitT": 25656,
    "roe": 1.411,
    "lastQ": "2026Q3",
-   "industry": "電腦及週邊設備業"
+   "industry": "電腦及週邊設備業",
+   "risk": {
+    "kind": "hot",
+    "infl": 9.886,
+    "yoy": 4.285,
+    "swing": 14.418
+   }
   },
   {
    "id": "6005",
@@ -67,7 +79,13 @@
    "profitT": 11492,
    "roe": 0.165,
    "lastQ": "2026Q3",
-   "industry": "金融保險"
+   "industry": "金融保險",
+   "risk": {
+    "kind": "none",
+    "infl": 1.517,
+    "yoy": 0.222,
+    "swing": 5.513
+   }
   },
   {
    "id": "2603",
@@ -85,7 +103,13 @@
    "profitT": 78766,
    "roe": 0.133,
    "lastQ": "2026Q3",
-   "industry": "航運業"
+   "industry": "航運業",
+   "risk": {
+    "kind": "swing",
+    "infl": 0.492,
+    "yoy": 0.81,
+    "swing": 7877.782
+   }
   },
   {
    "id": "2618",
@@ -103,7 +127,13 @@
    "profitT": 26357,
    "roe": 0.189,
    "lastQ": "2026Q3",
-   "industry": "航運業"
+   "industry": "航運業",
+   "risk": {
+    "kind": "swing",
+    "infl": 1.888,
+    "yoy": 0.27,
+    "swing": 54.613
+   }
   },
   {
    "id": "2451",
@@ -121,7 +151,13 @@
    "profitT": 30138,
    "roe": 0.707,
    "lastQ": "2026Q3",
-   "industry": "半導體業"
+   "industry": "半導體業",
+   "risk": {
+    "kind": "hot",
+    "infl": 7.845,
+    "yoy": 1.829,
+    "swing": 25.797
+   }
   },
   {
    "id": "5522",
@@ -139,7 +175,13 @@
    "profitT": 8052,
    "roe": 0.127,
    "lastQ": "2026Q3",
-   "industry": "建材營造"
+   "industry": "建材營造",
+   "risk": {
+    "kind": "none",
+    "infl": 1.215,
+    "yoy": -0.276,
+    "swing": 3.204
+   }
   },
   {
    "id": "2633",
@@ -157,7 +199,13 @@
    "profitT": 14526,
    "roe": 0.193,
    "lastQ": "2026Q3",
-   "industry": "航運業"
+   "industry": "航運業",
+   "risk": {
+    "kind": "none",
+    "infl": 1.464,
+    "yoy": 0.043,
+    "swing": 4.803
+   }
   },
   {
    "id": "8299",
@@ -175,7 +223,13 @@
    "profitT": 75933,
    "roe": 0.641,
    "lastQ": "2026Q3",
-   "industry": "半導體業"
+   "industry": "半導體業",
+   "risk": {
+    "kind": "hot",
+    "infl": 8.246,
+    "yoy": 3.484,
+    "swing": 15.248
+   }
   },
   {
    "id": "2376",
@@ -193,7 +247,13 @@
    "profitT": 22350,
    "roe": 0.242,
    "lastQ": "2026Q3",
-   "industry": "電腦及週邊設備業"
+   "industry": "電腦及週邊設備業",
+   "risk": {
+    "kind": "hot",
+    "infl": 2.419,
+    "yoy": 1.218,
+    "swing": 9.76
+   }
   }
  ],
  "sell": [
@@ -1299,7 +1359,13 @@
    "fails": [
     "盈再率",
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "none",
+    "infl": 1.175,
+    "yoy": -0.529,
+    "swing": 2.992
+   }
   },
   {
    "id": "9945",
@@ -1321,7 +1387,13 @@
    "fails": [
     "盈再率",
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "none",
+    "infl": 1.368,
+    "yoy": 0.041,
+    "swing": 4.536
+   }
   },
   {
    "id": "2615",
@@ -1343,7 +1415,13 @@
    "fails": [
     "盈再率",
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "swing",
+    "infl": 0.816,
+    "yoy": 1.115,
+    "swing": 140.04
+   }
   },
   {
    "id": "3006",
@@ -1364,7 +1442,13 @@
    "industry": "半導體業",
    "fails": [
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "hot",
+    "infl": 14.418,
+    "yoy": 4.369,
+    "swing": 96.374
+   }
   },
   {
    "id": "9904",
@@ -1386,7 +1470,13 @@
    "fails": [
     "盈再率",
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "none",
+    "infl": 0.922,
+    "yoy": 0.044,
+    "swing": 2.281
+   }
   },
   {
    "id": "2855",
@@ -1407,7 +1497,13 @@
    "industry": "金融保險",
    "fails": [
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "none",
+    "infl": 2.832,
+    "yoy": 0.204,
+    "swing": 7.135
+   }
   },
   {
    "id": "2609",
@@ -1428,7 +1524,13 @@
    "industry": "航運業",
    "fails": [
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "swing",
+    "infl": 0.406,
+    "yoy": 0.727,
+    "swing": 25.507
+   }
   },
   {
    "id": "2610",
@@ -1449,7 +1551,13 @@
    "industry": "航運業",
    "fails": [
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "swing",
+    "infl": 1.612,
+    "yoy": 0.271,
+    "swing": 178.514
+   }
   },
   {
    "id": "5871",
@@ -1470,7 +1578,13 @@
    "industry": "其他",
    "fails": [
     "配息率"
-   ]
+   ],
+   "risk": {
+    "kind": "none",
+    "infl": 0.674,
+    "yoy": 0.048,
+    "swing": 1.867
+   }
   }
  ],
  "pending": [

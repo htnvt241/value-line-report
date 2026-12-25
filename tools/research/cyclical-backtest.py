@@ -42,6 +42,8 @@ def signals(s, d):
     yoy = sum(m[k] for k in ks[-3:]) / sum(m[k] for k in b) - 1 if len(ks) >= 12 and all(k in m for k in b) else None
     return dict(infl=infl, swing=swing, yoy=yoy)
 flag = lambda g, T=15: g['swing'] >= T or (g['infl'] >= 2 and g['yoy'] >= .5)
+hot = lambda g: g['infl'] >= 2 and g['yoy'] >= .5            # 🔥 獲利暴衝中
+swg = lambda g: g['swing'] >= 15 and not hot(g)              # 🎢 獲利大起大落（沒有同時暴衝）
 full = lambda g: g and None not in g.values()
 
 rows = []
@@ -70,6 +72,8 @@ def show(name, f):
 
 for T in (10, 15, 20):
     show(f'門檻{T} 標記', lambda r: flag(r, T)); show(f'門檻{T} 未標記', lambda r: not flag(r, T))
+show('🔥獲利暴衝中', hot); show('🎢獲利大起大落', swg)
+show('🎢 排除航運', lambda r: r['ind'] != '航運業' and swg(r)); show('🔥 排除航運', lambda r: r['ind'] != '航運業' and hot(r))
 show('排除航運 標記', lambda r: r['ind'] != '航運業' and flag(r)); show('排除航運 未標記', lambda r: r['ind'] != '航運業' and not flag(r))
 for y in range(2019, 2026):
     show(f'{y} 標記', lambda r: r['d'][:4] == str(y) and flag(r)); show(f'{y} 未標記', lambda r: r['d'][:4] == str(y) and not flag(r))
