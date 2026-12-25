@@ -320,6 +320,17 @@ body.view-yrz main { max-width: 1474px; }
 .thermo-pick .ok { color: #15803d; } .thermo-pick .bad { color: #dc2626; }
 
 .thermo-advice ul { margin: 4px 0 8px; padding-left: 22px; line-height: 1.7; color: var(--ink); }
+/* 應用建議重點、今日判斷 */
+.hl-red { color: #dc2626; font-weight: 700; }
+.hl-y { background: #fef08a; color: #1e293b; padding: 0 2px; border-radius: 2px; }
+.thermo-verdict { margin: 8px 0; padding: 10px 14px; border-left: 5px solid #94a3b8; background: #f8fafc; border-radius: 4px; line-height: 1.8; }
+.thermo-verdict .tv-name { font-size: 18px; }
+.thermo-verdict.k-panic, .thermo-verdict.k-low { border-color: #16a34a; background: #f0fdf4; }
+.thermo-verdict.k-cheap { border-color: #eab308; background: #fefce8; }
+.thermo-verdict.k-hot { border-color: #dc2626; background: #fef2f2; }
+.thermo-verdict .tv-alert { color: #b45309; font-weight: 600; }
+.thermo-bt.thermo-rule th, .thermo-bt.thermo-rule td { text-align: left; color: var(--ink); }
+.thermo-rule tr.on td { background: #fef9c3; }
 .thermo-bt { border-collapse: collapse; font-size: 13px; margin: 6px 0; }
 .thermo-bt th, .thermo-bt td { border: 1px solid var(--line); padding: 3px 8px; text-align: right; }
 .thermo-bt th:first-child, .thermo-bt td:first-child { text-align: left; }

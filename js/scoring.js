@@ -1,5 +1,5 @@
-import { SCORING } from './config.js?v=202612250715';
-import { isNum, clamp } from './util.js?v=202612250715';
+import { SCORING } from './config.js?v=202612251234';
+import { isNum, clamp } from './util.js?v=202612251234';
 
 const lin = (v, bad, good) => clamp((v - bad) / (good - bad), 0, 1);
 
