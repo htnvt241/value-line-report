@@ -80,7 +80,32 @@ for (const x of todo.slice(0, BUDGET)) {
 }
 
 // ===== (B) 彙總 =====
-const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'))).filter((s) => s.w && s.w.length && s.steps.length);
+const rocYmd = (v) => (/^\d{7}$/.test(String(v ?? '')) ? `${+String(v).slice(0, 3) + 1911}-${String(v).slice(3, 5)}-${String(v).slice(5, 7)}` : null);
+const wkOf = (d) => Math.floor((Date.parse(d + 'T00:00:00Z') / 86400000 + 3) / 7);
+const lastDate = (arr) => (arr || []).map((x) => rocYmd(x.Date)).filter(Boolean).sort().pop() || null;
+// 各檔股價隨財報輪流更新（最多落後約 7 天），最近一週會新舊混用。所以每次把全市場收盤價存一份（data/week-close.json，只留最近 3 週、每週最新一天），
+// 彙總時在記憶體裡補到各檔的週收盤，讓所有股票都用同一天的價格（不改 data/thermo 檔案）。
+const SNAPW = path.join(ROOT, 'data/week-close.json');
+const snapW = (() => { try { return JSON.parse(fs.readFileSync(SNAPW, 'utf8')); } catch { return {}; } })();
+const dTw = lastDate(src.twDay), dOtc = lastDate(src.otcDay);
+if (dTw && dTw === dOtc) {
+  const k = wkOf(dTw);
+  if (!snapW[k] || snapW[k].d <= dTw) snapW[k] = { d: dTw, c: Object.fromEntries(cand.map((x) => [x.id, close[x.id]])) };
+  for (const x of Object.keys(snapW).map(Number).sort((a, b) => b - a).slice(3)) delete snapW[x];
+  fs.writeFileSync(SNAPW, JSON.stringify(snapW));
+}
+const shNow = Object.fromEntries(pool.map((x) => [x.id, x.sh]));
+function overlay(s) {
+  if (!s.w || !s.w.length || !s.shares || !s.shares.length || !shNow[s.id] || splitMismatch(s.shares[s.shares.length - 1][1], shNow[s.id])) return s;
+  for (const k of Object.keys(snapW).map(Number).sort((a, b) => a - b)) {
+    const { d, c } = snapW[k], l = s.w[s.w.length - 1], v = c[s.id];
+    if (!v) continue;
+    if (wkOf(l[0]) === k) { if (l[0] < d) s.w[s.w.length - 1] = [d, v]; } else if (wkOf(l[0]) < k) s.w.push([d, v]);
+  }
+  return s;
+}
+const allStocks = fs.readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => overlay(JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'))));
+const files = allStocks.filter((s) => s.w && s.w.length && s.steps.length);
 // 每檔：週 → { 收盤、淑、貴、市值 }
 const LN = Math.log;
 const pos = (c, ch, pr) => LN(c / ch) / LN(pr / ch);            // 0＝淑價、1＝貴價（對數尺度）
@@ -104,19 +129,18 @@ for (const s of files) {
     for (let k = lo; k < i; k++) if (rows[k].p < rows[i].p) below++;
     rows[i].pct = (below / (i - lo)) * 100;
   }
-  series[s.id] = new Map(rows.map((r) => [r.d.slice(0, 10), r]));
+  series[s.id] = new Map(rows.map((r) => [wkOf(r.d), r])); // 以「週」對應，不用日期（停牌股的最後交易日可能不同）
 }
 // 市場寬度：每檔每週是否站上自己的 40 週均線（約 200 日線）。用候選池全部有股價的股票（含算不出淑貴價的），每週取當時市值前 TOP 名
 const MA = 40;
 const breadth = {};
-for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json'))) {
-  const s = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
+for (const s of allStocks) {
   if (!s.w || s.w.length <= MA || !s.shares || !s.shares.length) continue;
   const m = new Map(); let qi = -1, sum = 0;
   s.w.forEach(([d, c], i) => {
     sum += c; if (i >= MA) sum -= s.w[i - MA][1];
     while (qi + 1 < s.shares.length && days(s.shares[qi + 1][0], d) >= 45) qi++;
-    if (i >= MA - 1 && qi >= 0) m.set(d, { id: s.id, mcap: c * s.shares[qi][1], ab: c > sum / MA });
+    if (i >= MA - 1 && qi >= 0) m.set(wkOf(d), { id: s.id, mcap: c * s.shares[qi][1], ab: c > sum / MA });
   });
   breadth[s.id] = m;
 }
@@ -124,8 +148,7 @@ for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json'))) {
 // 月營收最晚次月 10 日公布，所以 Y 年 M 月的結果從次月 11 日起才能用（避免偷看未來）。
 const revMom = {}; // id → [[可用日期, 是否轉強], ...]（依日期排序）
 const ymAdd = (ym, k) => { let [y, m] = ym.split('-').map(Number); m += k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
-for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json'))) {
-  const s = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
+for (const s of allStocks) {
   if (!s.mr || s.mr.length < 24) continue;
   const rv = new Map(s.mr);
   const sum = (ym, n) => { let t = 0; for (let k = 0; k < n; k++) { const v = rv.get(ymAdd(ym, -k)); if (!(v > 0)) return null; t += v; } return t; };
@@ -141,10 +164,8 @@ const revAt = (arr, d) => { let lo = 0, hi = arr.length - 1, ans = null; while (
 // 週的日期：用台積電（或第一檔）的週收盤日期當基準
 const ref = files.find((s) => s.id === '2330') || files[0];
 const taiexRaw = await fm('TaiwanStockPrice', 'TAIEX', START, TOKEN).catch(() => []);
-const taiex = weekly(taiexRaw.filter((p) => p.close > 0).map((p) => [p.date, p.close]));
-const tx = new Map(taiex.map(([d, c]) => [d, c]));
+const taiex = taiexRaw.filter((p) => p.close > 0).map((p) => [p.date, p.close]);
 // 融資餘額（金額）一年增減 % 與美國 VIX：判斷貪婪／恐慌用。各抓 1 次；抓不到時沿用上次存檔的週資料
-const wkOf = (d) => Math.floor((Date.parse(d + 'T00:00:00Z') / 86400000 + 3) / 7);
 const old = (() => { try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch { return {}; } })();
 const oldWk = new Map((old.weeks || []).map((w) => [w.d, w]));
 const mgRaw = (await fm('TaiwanStockTotalMarginPurchaseShortSale', null, '2012-01-01', TOKEN).catch((e) => { console.log('融資抓取失敗：' + e.message); return []; }))
@@ -153,15 +174,17 @@ const vxRaw = await fetch('https://cdn.cboe.com/api/global/us_indices/daily_pric
   .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
   .then((t) => t.trim().split(/\r?\n/).slice(1).map((l) => { const c = l.split(','), [m, dd, y] = c[0].split('/'); return [`${y}-${m}-${dd}`, +c[4]]; }).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x[0]) && x[1] > 0))
   .catch((e) => { console.log('VIX 抓取失敗：' + e.message); return []; });
-const lastPerWeek = (arr) => new Map(arr.map(([d, v]) => [wkOf(d), v])); // 每週最後一筆（和 2000～2012 回測相同）
-const mgW = lastPerWeek(mgRaw), vxW = lastPerWeek(vxRaw);
-const near = (m, k) => m.get(k) ?? m.get(k - 1) ?? null; // 連假整週沒資料時用前一週
-const mgChg = (k, v = near(mgW, k)) => { const p = near(mgW, k - 52); return v && p ? +((v / p - 1) * 100).toFixed(1) : null; };
+// arr 中日期 ≤ d 的最後一筆，超過 lim 天就當作沒有
+const lastLE = (arr, d, lim) => { let lo = 0, hi = arr.length - 1, a = null; while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m][0] <= d) { a = arr[m]; lo = m + 1; } else hi = m - 1; } return a && days(a[0], d) <= lim ? a : null; };
+const back = (d, n) => new Date(Date.parse(d) - n * 86400000).toISOString().slice(0, 10);
+const mgAt = (d) => { const a = lastLE(mgRaw, d, 10), b = lastLE(mgRaw, back(d, 364), 14); return a && b ? +((a[1] / b[1] - 1) * 100).toFixed(1) : null; };
+// 美股收盤比台股晚：台股 d 日收盤時，只知道 d 日「以前」的 VIX，所以用前一個美股交易日（避免偷看未來）
+const vxAt = (d) => lastLE(vxRaw, back(d, 1), 10);
+const hist = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data/thermo-hist.json'), 'utf8')).weeks; } catch { return []; } })(); // 2000～2017/3（研究資料，固定不變）
 const weeks = [];
 const names = Object.fromEntries(files.map((s) => [s.id, s.name]));
 for (const [d] of ref ? ref.w : []) {
-  // 同一週各檔的最後交易日可能不同：往前找 6 天內最近的一筆
-  const pick = (m) => { for (let k = 0; k < 7; k++) { const dd = new Date(Date.parse(d) - k * 86400000).toISOString().slice(0, 10); if (m.has(dd)) return m.get(dd); } return null; };
+  const pick = (m) => m.get(wkOf(d)) ?? null; // 同一週
   const live = [];
   for (const id in series) { const r = pick(series[id]); if (r) live.push({ id, ...r }); }
   live.sort((a, b) => b.mcap - a.mcap);
@@ -177,51 +200,20 @@ for (const [d] of ref ? ref.w : []) {
   const br = bt.length >= 100 ? +(bt.filter((r) => r.ab).length / bt.length * 100).toFixed(1) : null;
   const rvs = bt.map((r) => (revMom[r.id] ? revAt(revMom[r.id], d) : null)).filter((v) => v != null);
   const rd = rvs.length >= 100 ? +(rvs.filter(Boolean).length / rvs.length * 100).toFixed(1) : null;
-  const ix = pick(tx) ?? (oldWk.get(d) || {}).ix ?? null; // 加權指數抓不到時沿用上次存檔
-  const mg = mgRaw.length ? mgChg(wkOf(d)) : (oldWk.get(d) || {}).mg ?? null, vx = vxRaw.length ? near(vxW, wkOf(d)) : (oldWk.get(d) || {}).vx ?? null;
+  const x0 = lastLE(taiex, d, 6), ix = x0 && wkOf(x0[0]) === wkOf(d) ? x0[1] : (oldWk.get(d) || {}).ix ?? null; // 加權指數抓不到時沿用上次存檔
+  const mg = mgRaw.length ? mgAt(d) : (oldWk.get(d) || {}).mg ?? null, vx = vxRaw.length ? (vxAt(d) || [])[1] ?? null : (oldWk.get(d) || {}).vx ?? null;
   weeks.push({
-    d, ix, mg, vx, dv: divergence(weeks, ix, br), t: temp == null ? null : +temp.toFixed(1), br, rd, n: u.length, np: pcts.length,
+    d, ix, mg, vx, dv: divergence([...hist, ...weeks].slice(-60), ix, br), t: temp == null ? null : +temp.toFixed(1), br, rd, n: u.length, np: pcts.length,
     b: +(below.length / u.length * 100).toFixed(1), a: +(above.length / u.length * 100).toFixed(1), er: +(er * 100).toFixed(2),
     bl: below.map((r) => r.id), al: above.map((r) => r.id),
   });
 }
-// 今日溫度：週資料要等各檔財報輪流更新（最多約 7 天）才有最新一週，所以另用證交所／櫃買中心最新收盤價（tw-universe-src.json，不耗 FinMind 額度）
-// 依同一套公式算一筆「最新交易日」的溫度，給 Telegram 通知用。股數剛變更（分割、減資）還沒重算的股票不計入。
-const rocYmd = (v) => (/^\d{7}$/.test(String(v ?? '')) ? `${+String(v).slice(0, 3) + 1911}-${String(v).slice(3, 5)}-${String(v).slice(5, 7)}` : null);
-const lastDate = (arr) => (arr || []).map((x) => rocYmd(x.Date)).filter(Boolean).sort().pop() || null;
+// 今日＝最新交易日（給 Telegram 與「今日判斷」用）：就是週資料的最後一筆（已用當天全市場收盤價補齊）；可算檔數不足、或日期對不上就不給數字
 const now = (() => {
-  const d = lastDate(src.twDay), dOtc = lastDate(src.otcDay);
-  if (!d || !dOtc || d !== dOtc) return null; // 上市、上櫃日期不同步就先不算
-  const shNow = Object.fromEntries(pool.map((x) => [x.id, x.sh]));
-  const live = [];
-  for (const s of files) {
-    const c = close[s.id], sh = shNow[s.id], st = s.steps.filter((x) => x[0] <= d).pop();
-    if (!c || !sh || !st || !s.shares.length || days(st[0], d) > 460 || splitMismatch(s.shares[s.shares.length - 1][1], sh)) continue;
-    const p = pos(c, st[1], st[2]);
-    const hist = [...series[s.id].values()].filter((r) => wkOf(r.d) < wkOf(d)).slice(-416);
-    live.push({ mcap: c * sh, c, ch: st[1], pr: st[2], pct: hist.length >= 104 ? (hist.filter((r) => r.p < p).length / hist.length) * 100 : null });
-  }
-  const u = live.sort((a, b) => b.mcap - a.mcap).slice(0, TOP);
-  const pcts = u.map((r) => r.pct).filter((v) => v != null).sort((a, b) => a - b);
-  if (u.length < TOP * 0.9 || pcts.length < TOP * 0.8) return null; // 資料不足就不給數字
-  // 今日寬度：最新收盤價是否高於自己 40 週均線（前 39 週收盤＋今天）
-  const bl = [];
-  for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.json'))) {
-    const s = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')), c = close[s.id], sh = shNow[s.id];
-    if (!c || !sh || !s.w || !s.shares || !s.shares.length || splitMismatch(s.shares[s.shares.length - 1][1], sh)) continue;
-    const h = s.w.filter(([x]) => wkOf(x) < wkOf(d)).slice(-39);
-    if (h.length < 39 || days(h[38][0], d) > 21) continue;
-    bl.push({ mcap: c * sh, ab: c > (h.reduce((a, x) => a + x[1], 0) + c) / 40 });
-  }
-  const bt = bl.sort((a, b) => b.mcap - a.mcap).slice(0, TOP);
-  const br = bt.length >= TOP * 0.9 ? +(bt.filter((x) => x.ab).length / bt.length * 100).toFixed(1) : null;
-  const upTo = (arr, lim) => { const x = arr.filter((y) => y[0] <= d).pop(); return x && days(x[0], d) <= lim ? x : null; };
-  const vxN = upTo(vxRaw, 7), mgN = upTo(mgRaw, 10), ixN = upTo(taiexRaw.filter((p) => p.close > 0).map((p) => [p.date, p.close]), 0);
-  const ow = old.now && old.now.d === d ? old.now : {}; // 同一天重跑、來源暫時抓不到時沿用
-  return { d, br: br, ix: ixN ? ixN[1] : ow.ix ?? null, vx: vxN ? vxN[1] : ow.vx ?? null, vxD: vxN ? vxN[0] : ow.vxD ?? null, mg: mgN ? mgChg(wkOf(d), mgN[1]) : ow.mg ?? null,
-    dv: ixN ? divergence(weeks.filter((w) => wkOf(w.d) < wkOf(d)), ixN[1], br) : ow.dv ?? null,
-    t: +pcts[Math.floor(pcts.length / 2)].toFixed(1), n: u.length, np: pcts.length,
-    b: +(u.filter((r) => r.c <= r.ch).length / u.length * 100).toFixed(1), a: +(u.filter((r) => r.c >= r.pr).length / u.length * 100).toFixed(1) };
+  const w = weeks[weeks.length - 1], v = w && (vxRaw.length ? vxAt(w.d) : null);
+  if (!w || !dTw || (snapW[wkOf(dTw)] || {}).d !== dTw || w.d !== dTw || w.t == null || w.n < TOP * 0.9 || w.np < TOP * 0.8) return null;
+  const { d, t, br, ix, vx, mg, dv, rd, n, np, b, a } = w;
+  return { d, t, br, ix, vx, vxD: v ? v[0] : (old.now || {}).vxD ?? null, mg, dv, rd, n, np, b, a };
 })();
 console.log('今日溫度：', JSON.stringify(now));
 const approxBefore = (() => { const ys = files.map((s) => s.xbrlFrom).filter(Boolean).sort((a, b) => a - b); return ys.length ? ys[Math.floor(ys.length / 2)] : null; })();
