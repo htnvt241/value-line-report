@@ -1,5 +1,6 @@
 // 台股到價清單 → Telegram 通知
 // 規則：清單（買點或賣點）有股票 → 每個交易日收盤資料更新後通知一次；
+//       訊息最前面附「今日大盤溫度計」（偏高／偏低／看不出差別）；
 //       清單是空的 → 只在每週五（台灣時間）通知一次「本週無到價股票」。
 // 需要 GitHub Secrets：TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID；沒設定就略過。
 import fs from 'node:fs';
@@ -25,6 +26,25 @@ const px = (v) => (v >= 1000 ? Math.round(v).toLocaleString() : (+v).toFixed(v >
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const lines = (rows, f) => rows.slice(0, MAX).map(f).join('\n') + (rows.length > MAX ? `\n…等共 ${rows.length} 檔` : '');
 
+// 今日大盤溫度計：放在訊息最前面。冷熱分界與說法依 data/thermo-advice.json（thermo-backtest.mjs 每年回測）
+function thermoText() {
+  const head = '<b>今日大盤溫度計(盈再表)</b>';
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data', f), 'utf8')); } catch { return null; } };
+  const idx = read('thermo-index.json'), adv = read('thermo-advice.json') || {};
+  const now = idx && idx.now;
+  if (!now || now.t == null || now.d !== priceDate) return `${head}\n資料不足，今天不判斷`;
+  const cold = adv.cold ?? 25, hot = adv.hot ?? 75;
+  let s = `${head}\n`;
+  if (now.t >= hot) s += `🔴 <b>偏高</b>（${now.t} 度）：大盤過熱，小心追高與反轉`;
+  else if (now.t < cold) s += `🟢 <b>偏低</b>（${now.t} 度）：歷史上相對好的進場時機`;
+  else s += `⚪ <b>看不出差別</b>（${now.t} 度）：不冷不熱，不必太在意`;
+  s += `\n0 最冷、100 最熱；${cold} 以下偏低、${hot} 以上偏高`;
+  // 營收擴散在警戒區才多提醒一行（回測：60% 以上之後一年報酬明顯變差）
+  const w = [...idx.weeks].reverse().find((x) => x.rd != null), hi = adv.revenue && adv.revenue.high;
+  if (w && hi && w.rd >= hi && (Date.parse(now.d) - Date.parse(w.d)) / 86400000 <= 21) s += `\n⚠️ 另外，營收擴散 ${Math.round(w.rd)}%（≥ ${hi}%）：中長線高點區警訊，但常提早出現`;
+  return s;
+}
+
 const TEST = process.env.NOTIFY_TEST === '1'; // 手動測試：不管規則，直接傳目前的清單（不更新紀錄）
 let text = null;
 if (TEST || (hasList && otcOK && st.lastPriceDate !== priceDate)) {
@@ -39,6 +59,8 @@ if (TEST || (hasList && otcOK && st.lastPriceDate !== priceDate)) {
   st.lastWeeklyEmpty = todayTW;
 }
 if (!text) { console.log('這次不用通知'); process.exit(0); }
+text = text.startsWith('🧪') ? text.replace('\n', `\n${thermoText()}\n\n`) : `${thermoText()}\n\n${text}`;
+if (process.env.DRY_RUN === '1') { console.log(text); process.exit(0); } // 只印出內容，不傳送、不更新紀錄
 
 const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
