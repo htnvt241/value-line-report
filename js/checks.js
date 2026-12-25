@@ -1,7 +1,7 @@
 // 三表勾稽檢查：用會計上一定要成立的關係，檢查抓到的財報數字有沒有對上
 // 對不上不一定是公司財報錯，比較常見的是資料來源漏抓、科目對錯、單位或期間錯。
 // 每項檢查回傳 ok（對上）／fail（對不上）／na（缺資料或不適用）。
-import { isNum, daysBetween } from './util.js?v=202612251234';
+import { isNum, daysBetween } from './util.js?v=202612251247';
 
 const abs = Math.abs;
 const nums = (...v) => v.every(isNum);

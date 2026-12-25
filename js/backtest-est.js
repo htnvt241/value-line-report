@@ -2,10 +2,10 @@
 // 再和後來公布的實際數字比，看規則推估平常差多少、偏高還是偏低。
 // 規則推估是固定公式、沒有人為判斷，所以重跑的結果就是網站當時會顯示的數字。
 // 限制：資料來源給的是最新版本的財報（之後若有重編，用的是重編後的數字）。
-import { summarize } from './metrics.js?v=202612251234';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612251234';
-import { EST_HINT } from './config.js?v=202612251234';
-import { isNum, addDays, mean } from './util.js?v=202612251234';
+import { summarize } from './metrics.js?v=202612251247';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612251247';
+import { EST_HINT } from './config.js?v=202612251247';
+import { isNum, addDays, mean } from './util.js?v=202612251247';
 
 // 財報公布期限（台股）：Q1 5/15、Q2 8/14、Q3 11/14、年報隔年 3/31
 const twReportDate = (fy, fq) => (fq === 4 ? `${fy + 1}-03-31` : `${fy}-${['05-15', '08-14', '11-14'][fq - 1]}`);
