@@ -81,6 +81,7 @@
 
 - 規則在 js/thermo-signal.js（網站、Telegram、批次共用）。tw-thermo.mjs 每次多抓 1 次 FinMind 融資（TaiwanStockTotalMarginPurchaseShortSale）與 1 次 CBOE VIX；抓不到時沿用上次存檔。
 - thermo-index.json：每週新增 mg（融資一年增減 %）、vx（VIX）、dv（寬度背離點數）；now 新增 br、ix、vx、vxD、mg、dv。
+- 訊息框有「當週判斷」（同一套規則、用該週數字；寬度 < 20% 的判斷不需要溫度，所以 2018 年也有）。營收擴散 ≥ 60% 的提醒也併入 thermo-signal.js，網站與通知一致。
 - 頁面：圖上方「今日判斷」；應用建議加規則表、2000～2012 年檢驗，重點用 **紅字**、==黃底== 標記（文字在 thermo-backtest.mjs）；「高於貴價」線改桃紅 #be185d，訊息框名稱與線同色。
 
 ## 待辦

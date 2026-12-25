@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const { judge } = await import(path.join(ROOT, 'js/thermo-signal.js'));
+const { judge, latestRev } = await import(path.join(ROOT, 'js/thermo-signal.js'));
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN, CHAT = process.env.TELEGRAM_CHAT_ID;
 const SITE = 'https://htnvt241.github.io/value-line-report/?view=yrz&p=alerts';
 const STATE = path.join(ROOT, 'data/notify-state.json');
@@ -31,18 +31,15 @@ const lines = (rows, f) => rows.slice(0, MAX).map(f).join('\n') + (rows.length >
 function thermoText() {
   const head = '<b>今日大盤溫度計(盈再表)</b>';
   const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data', f), 'utf8')); } catch { return null; } };
-  const idx = read('thermo-index.json'), adv = read('thermo-advice.json') || {};
+  const idx = read('thermo-index.json');
   const now = idx && idx.now;
   if (!now || now.t == null || now.d !== priceDate) return `${head}\n資料不足，今天不判斷`;
-  const j = judge(now);
+  const j = judge({ ...now, rd: latestRev(idx.weeks, now.d) });
   if (!j) return `${head}\n資料不足，今天不判斷`;
   const n0 = (v, u = '') => (v == null ? '資料不足' : `${Math.round(v * 10) / 10}${u}`);
   let s = `${head}\n${j.icon} <b>${j.name}</b>：${j.text}`;
   s += `\n溫度 ${n0(now.t)}｜寬度 ${n0(now.br, '%')}｜VIX ${n0(now.vx)}`;
   for (const a of j.alerts) s += `\n⚠️ 留意：${a}`;
-  // 營收擴散在警戒區才多提醒一行（回測：60% 以上之後一年報酬明顯變差）
-  const w = [...idx.weeks].reverse().find((x) => x.rd != null), hi = adv.revenue && adv.revenue.high;
-  if (w && hi && w.rd >= hi && (Date.parse(now.d) - Date.parse(w.d)) / 86400000 <= 21) s += `\n⚠️ 留意：營收擴散 ${Math.round(w.rd)}%（≥ ${hi}%）：中長線高點區警訊，但常提早出現`;
   return s;
 }
 

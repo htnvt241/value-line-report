@@ -1,10 +1,11 @@
 // 大盤盈再表溫度計（盈再表頁「大盤溫度計」分頁）：讀 data/thermo-index.json，用 ECharts 畫加權指數＋溫度
-import { judge, STATES } from './thermo-signal.js?v=202612251234';
+import { judge, latestRev, STATES } from './thermo-signal.js?v=202612251247';
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let chart = null;
 // 線的顏色：圖例、線、訊息框名稱共用（「高於貴價」用桃紅，避免和橘色的溫度線混淆）
 const COL = { ix: '#334155', t: '#ea580c', b: '#16a34a', a: '#be185d', br: '#7c3aed', rd: '#0891b2' };
+const VCOL = { panic: '#16a34a', low: '#16a34a', cheap: '#eab308', hot: '#dc2626', mid: '#94a3b8' };
 // 重點標記：**…** 紅色粗體、==…== 黃底（文字來自 thermo-advice.json）
 const mark = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b class="hl-red">$1</b>').replace(/==(.+?)==/g, '<mark class="hl-y">$1</mark>');
 const v1 = (v, u = '') => (v == null ? '資料不足' : `${v}${u}`);
@@ -22,7 +23,7 @@ function ruleHTML(x) {
   return `<p><b>判斷規則</b>（由上往下看，符合就採用；Telegram 通知用同一套）：</p>
     <table class="thermo-bt thermo-rule"><thead><tr><th>狀況</th><th>判斷</th><th>怎麼做</th></tr></thead><tbody>
     ${STATES.map((s) => `<tr class="${j && j.key === s.key ? 'on' : ''}"><td>${esc(s.cond)}</td><td><b>${s.icon} ${s.name}</b>${j && j.key === s.key ? ' ← 目前' : ''}</td><td>${s.text}</td></tr>`).join('')}</tbody></table>
-    <p>寬度＝站上 40 週線的股票比例。VIX＝美國股市的恐慌指數。融資一年增加 30% 以上，或寬度背離 10 點以上時，會另外加「⚠️ 留意」。</p>`;
+    <p>寬度＝站上 40 週線的股票比例。VIX＝美國股市的恐慌指數。融資一年增加 30% 以上，寬度背離 10 點以上，或營收擴散 60% 以上時，會另外加「⚠️ 留意」。</p>`;
 }
 
 function loadECharts() {
@@ -74,7 +75,7 @@ export async function renderThermo(el, onPick) {
   const approx = d.approxBefore ? `${d.approxBefore} 年以前的常利用近似法（觀測站 XBRL 財報從 2013 年起才有，且每檔建檔範圍不同），僅供參考。` : '';
   const building = (d.tried ?? d.built) < d.pool ? `<p class="muted">歷史資料建檔中：已建 ${d.built}／${d.pool} 檔（候選池＝目前市值前 ${d.pool} 名），建完前溫度只代表已建的股票。</p>` : '';
   const skipped = d.tried != null && d.tried > d.built ? `另有 ${d.tried - d.built} 檔因上市時間太短（盈再表需要多年財報）、長期虧損等原因算不出淑價貴價，不計入溫度。` : '';
-  const cur = d.now && judge(d.now) ? d.now : last;
+  const cur = d.now && judge(d.now) ? { ...d.now, rd: latestRev(d.weeks, d.now.d) } : last;
   const note = el.parentElement && el.parentElement.querySelector('.thermo-note');
   if (note) note.innerHTML = building;
   el.innerHTML = `
@@ -119,8 +120,11 @@ export async function renderThermo(el, onPick) {
         const w = W[ps[0].dataIndex];
         // 名稱與數字用和線相同的顏色，前面加一小段線（溫度粗線、寬度虛線）
         const li = (c, name, val, st = '1.5px solid') => `<span style="display:inline-block;width:18px;border-top:${st} ${c};vertical-align:middle;margin-right:6px"></span><span style="color:${c};font-weight:600">${name}：${val}</span><br>`;
+        // 當週判斷：和「今日判斷」同一套規則，用那一週的數字
+        const j = judge(w);
+        const vd = `<div style="margin:4px 0;padding:4px 8px;border-left:4px solid ${j ? VCOL[j.key] : '#94a3b8'};background:#f8fafc;line-height:1.6">當週判斷：<b>${j ? `${j.icon} ${j.name}` : '資料不足，不判斷'}</b>${j && j.short.length ? `<br><span style="color:#b45309">⚠️ 留意：${j.short.join('、')}</span>` : ''}</div>`;
         const pad = '<span style="display:inline-block;width:24px"></span>';
-        return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>`
+        return `<b>${w.d}</b>${apY && w.d < apY ? '（近似值）' : ''}<br>${vd}`
           + li(COL.ix, '加權指數', Math.round(w.ix).toLocaleString()) + li(COL.t, '溫度', w.t ?? '—', '3px solid')
           + li(COL.br, '站上 40 週線', `${w.br ?? '—'}%`, '2px dashed') + li(COL.a, '高於貴價', `${w.a}%（${w.al.length} 檔）`) + li(COL.b, '低於淑價', `${w.b}%（${w.bl.length} 檔）`)
           + li(COL.rd, '營收擴散', `${w.rd ?? '—'}%`)
