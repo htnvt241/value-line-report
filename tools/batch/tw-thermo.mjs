@@ -13,6 +13,7 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 const { loadTW, fm } = await import(path.join(ROOT, 'js/data-tw.js'));
 const { attachTwUnusual } = await import(path.join(ROOT, 'js/twxbrl.js'));
 const { historySteps } = await import(path.join(ROOT, 'js/yrz.js'));
+const { splitMismatch } = await import(path.join(ROOT, 'js/twsplit.js'));
 
 const POOL = +(process.env.POOL || 500);
 const TOP = +(process.env.TOP || 300);
@@ -167,8 +168,32 @@ for (const [d] of ref ? ref.w : []) {
     bl: below.map((r) => r.id), al: above.map((r) => r.id),
   });
 }
+// 今日溫度：週資料要等各檔財報輪流更新（最多約 7 天）才有最新一週，所以另用證交所／櫃買中心最新收盤價（tw-universe-src.json，不耗 FinMind 額度）
+// 依同一套公式算一筆「最新交易日」的溫度，給 Telegram 通知用。股數剛變更（分割、減資）還沒重算的股票不計入。
+const rocYmd = (v) => (/^\d{7}$/.test(String(v ?? '')) ? `${+String(v).slice(0, 3) + 1911}-${String(v).slice(3, 5)}-${String(v).slice(5, 7)}` : null);
+const wkOf = (d) => Math.floor((Date.parse(d + 'T00:00:00Z') / 86400000 + 3) / 7);
+const lastDate = (arr) => (arr || []).map((x) => rocYmd(x.Date)).filter(Boolean).sort().pop() || null;
+const now = (() => {
+  const d = lastDate(src.twDay), dOtc = lastDate(src.otcDay);
+  if (!d || !dOtc || d !== dOtc) return null; // 上市、上櫃日期不同步就先不算
+  const shNow = Object.fromEntries(pool.map((x) => [x.id, x.sh]));
+  const live = [];
+  for (const s of files) {
+    const c = close[s.id], sh = shNow[s.id], st = s.steps.filter((x) => x[0] <= d).pop();
+    if (!c || !sh || !st || !s.shares.length || days(st[0], d) > 460 || splitMismatch(s.shares[s.shares.length - 1][1], sh)) continue;
+    const p = pos(c, st[1], st[2]);
+    const hist = [...series[s.id].values()].filter((r) => wkOf(r.d) < wkOf(d)).slice(-416);
+    live.push({ mcap: c * sh, c, ch: st[1], pr: st[2], pct: hist.length >= 104 ? (hist.filter((r) => r.p < p).length / hist.length) * 100 : null });
+  }
+  const u = live.sort((a, b) => b.mcap - a.mcap).slice(0, TOP);
+  const pcts = u.map((r) => r.pct).filter((v) => v != null).sort((a, b) => a - b);
+  if (u.length < TOP * 0.9 || pcts.length < TOP * 0.8) return null; // 資料不足就不給數字
+  return { d, t: +pcts[Math.floor(pcts.length / 2)].toFixed(1), n: u.length, np: pcts.length,
+    b: +(u.filter((r) => r.c <= r.ch).length / u.length * 100).toFixed(1), a: +(u.filter((r) => r.c >= r.pr).length / u.length * 100).toFixed(1) };
+})();
+console.log('今日溫度：', JSON.stringify(now));
 const approxBefore = (() => { const ys = files.map((s) => s.xbrlFrom).filter(Boolean).sort((a, b) => a - b); return ys.length ? ys[Math.floor(ys.length / 2)] : null; })();
 // 候選池裡已經處理過的檔數（含算不出淑貴價的：上市太短、長期虧損等，這些不計入溫度）
 const tried = cand.filter((x) => fs.existsSync(fileOf(x.id))).length;
-fs.writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), pool: POOL, top: TOP, built: files.length, tried, approxBefore, names, weeks }));
+fs.writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), pool: POOL, top: TOP, built: files.length, tried, approxBefore, now, names, weeks }));
 console.log(`這次建檔 ${built} 檔；已處理 ${tried}／${POOL} 檔，其中可算淑貴價 ${files.length} 檔；溫度計共 ${weeks.length} 週`);
