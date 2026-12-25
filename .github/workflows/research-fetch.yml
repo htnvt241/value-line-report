@@ -1,0 +1,17 @@
+name: research-fetch
+on: { push: { branches: [research-thermo-data], paths: ['.github/workflows/research-fetch.yml'] } }
+concurrency: { group: tw-alerts, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/research/fetch-market.mjs | tee research-data/log.txt
+        env: { FINMIND_TOKEN: '${{ secrets.FINMIND_TOKEN }}' }
+      - run: |
+          git config user.name bot; git config user.email actions@users.noreply.github.com
+          git add research-data; git commit -qm data; git push
