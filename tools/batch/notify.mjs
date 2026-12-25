@@ -45,11 +45,26 @@ function thermoText() {
   return s;
 }
 
+// 買點依景氣風險標示分組（規則見 cycle-risk.mjs；只提醒，合格條件不變）
+function buyText(buy) {
+  const row = (r) => `${r.id} ${esc(r.name)}　${px(r.close)}（淑 ${px(r.cheap)}）預期報酬 ${pct(r.ret)}`;
+  const of = (k) => buy.filter((r) => ((r.risk && r.risk.kind) || 'na') === k);
+  const none = of('none'), hot = of('hot'), swing = of('swing'), na = of('na');
+  let s = `\n🟢 <b>買點：合格 ${buy.length} 檔</b>\n`;
+  if (!buy.length) return s + '無';
+  const parts = [];
+  if (none.length) parts.push(lines(none, row));
+  if (hot.length) parts.push(`🔥 <b>獲利暴衝中 ${hot.length} 檔</b>（淑價可能被高估，小心買在高峰）\n` + lines(hot, row));
+  if (swing.length) parts.push(`🎢 <b>獲利大起大落 ${swing.length} 檔</b>（淑價較不可靠）\n` + lines(swing, row));
+  if (na.length) parts.push(`❔ <b>景氣風險資料不足 ${na.length} 檔</b>\n` + lines(na, row));
+  return s + parts.join('\n\n');
+}
+
 const TEST = process.env.NOTIFY_TEST === '1'; // 手動測試：不管規則，直接傳目前的清單（不更新紀錄）
 let text = null;
 if (TEST || (hasList && otcOK && st.lastPriceDate !== priceDate)) {
   text = `<b>盈再表到價清單</b>（${priceDate} 收盤，市值前 ${d.top} 名，已算 ${d.covered} 檔）\n`;
-  text += `\n🟢 <b>買點：合格 ${d.buy.length} 檔</b>\n` + (d.buy.length ? lines(d.buy, (r) => `${r.id} ${esc(r.name)}　${px(r.close)}（淑 ${px(r.cheap)}）預期報酬 ${pct(r.ret)}`) : '無');
+  text += buyText(d.buy);
   if (d.near.length) text += `\n\n⚪ 股價≤淑價但未合格：${d.near.length} 檔`;
   text += `\n\n🔴 <b>賣點：股價≥貴價 ${d.sell.length} 檔</b>\n` + (d.sell.length ? lines(d.sell, (r) => `${r.id} ${esc(r.name)}　${px(r.close)}（貴 ${px(r.pricey)}）預期報酬 ${pct(r.ret)}`) : '無');
   text += `\n\n<a href="${SITE}">看完整清單</a>`;
