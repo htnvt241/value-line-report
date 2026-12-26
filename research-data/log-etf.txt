@@ -1,0 +1,3 @@
+{"date":"2026-12-24","stock_id":"00631L","MarginPurchaseBuy":9640,"MarginPurchaseCashRepayment":428,"MarginPurchaseLimit":2851962,"MarginPurchaseSell":14506,"MarginPurchaseTodayBalance":368559,"MarginPurchaseYesterdayBalance":373853,"Note":" ","OffsetLoanAndShort":2091,"ShortSaleBuy":1252,"ShortSaleCashRepayment":0,"ShortSaleLimit":2851962,"ShortSaleSell":3717,"ShortSaleTodayBalance":16789,"ShortSaleYesterdayBalance":14324}
+有融資資料 130 第71名以後佔比(粗略) 0.032
+總呼叫 200
