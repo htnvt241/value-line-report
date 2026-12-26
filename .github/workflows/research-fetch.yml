@@ -5,14 +5,15 @@ permissions: { contents: write }
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 160
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - run: node tools/research/fetch-prices.mjs | tee research-data/log-px.txt
+      - run: node tools/research/fetch-etf.mjs | tee research-data/log-etf.txt
         env: { FINMIND_TOKEN: '${{ secrets.FINMIND_TOKEN }}' }
       - if: always()
         run: |
           git config user.name bot; git config user.email actions@users.noreply.github.com
           git add research-data; git commit -qm data; git push
+# etf 2026-12-26
