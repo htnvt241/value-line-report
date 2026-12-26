@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-26T01:53:12.798Z",
+ "generatedAt": "2026-12-26T10:36:22.729Z",
  "priceDate": {
   "上市": "2026-12-24",
   "上櫃": "2026-12-24"
@@ -786,14 +786,14 @@
    "rank": 11,
    "mcap": 11645,
    "close": 3250,
-   "cheap": 618.61,
-   "pricey": 1892.36,
+   "cheap": 617.4,
+   "pricey": 1888.65,
    "method": "PER",
-   "ret": -0.0654,
-   "reinvest": 0.544,
-   "payMin": 0.552,
-   "profitT": 33450,
-   "roe": 0.448,
+   "ret": -0.0656,
+   "reinvest": 0.551,
+   "payMin": 0.568,
+   "profitT": 33430,
+   "roe": 0.447,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
   },
@@ -978,6 +978,24 @@
    "industry": "通信網路業"
   },
   {
+   "id": "3026",
+   "name": "禾伸堂",
+   "market": "上市",
+   "rank": 192,
+   "mcap": 519,
+   "close": 313,
+   "cheap": 83.06,
+   "pricey": 254.08,
+   "method": "PER",
+   "ret": -0.0257,
+   "reinvest": -0.203,
+   "payMin": 0.655,
+   "profitT": 2122,
+   "roe": 0.138,
+   "lastQ": "2026Q3",
+   "industry": "電子零組件業"
+  },
+  {
    "id": "3017",
    "name": "奇鋐",
    "market": "上市",
@@ -1010,24 +1028,6 @@
    "payMin": 0.414,
    "profitT": 2043,
    "roe": 0.182,
-   "lastQ": "2026Q3",
-   "industry": "電子零組件業"
-  },
-  {
-   "id": "3026",
-   "name": "禾伸堂",
-   "market": "上市",
-   "rank": 192,
-   "mcap": 519,
-   "close": 313,
-   "cheap": 85.17,
-   "pricey": 260.53,
-   "method": "PER",
-   "ret": -0.0227,
-   "reinvest": -0.201,
-   "payMin": 0.65,
-   "profitT": 2089,
-   "roe": 0.142,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
   },
@@ -1340,6 +1340,34 @@
  ],
  "near": [
   {
+   "id": "2915",
+   "name": "潤泰全",
+   "market": "上市",
+   "rank": 187,
+   "mcap": 542,
+   "close": 49.1,
+   "cheap": 101.6,
+   "pricey": 298.56,
+   "method": "IRR",
+   "ret": 0.2671,
+   "reinvest": 2.874,
+   "payMin": 0.182,
+   "profitT": 15472,
+   "roe": 0.117,
+   "lastQ": "2026Q3",
+   "industry": "貿易百貨",
+   "risk": {
+    "kind": "none",
+    "infl": 1.175,
+    "yoy": -0.529,
+    "swing": 2.992
+   },
+   "fails": [
+    "盈再率",
+    "配息率"
+   ]
+  },
+  {
    "id": "9945",
    "name": "潤泰新",
    "market": "上市",
@@ -1389,34 +1417,6 @@
     "infl": 0.816,
     "yoy": 1.115,
     "swing": 140.04
-   },
-   "fails": [
-    "盈再率",
-    "配息率"
-   ]
-  },
-  {
-   "id": "2915",
-   "name": "潤泰全",
-   "market": "上市",
-   "rank": 187,
-   "mcap": 542,
-   "close": 49.1,
-   "cheap": 76.48,
-   "pricey": 222.8,
-   "method": "IRR",
-   "ret": 0.2205,
-   "reinvest": 3.115,
-   "payMin": 0.204,
-   "profitT": 10985,
-   "roe": 0.099,
-   "lastQ": "2026Q3",
-   "industry": "貿易百貨",
-   "risk": {
-    "kind": "none",
-    "infl": 0.936,
-    "yoy": -0.529,
-    "swing": 3.587
    },
    "fails": [
     "盈再率",
