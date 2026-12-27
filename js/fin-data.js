@@ -1,7 +1,7 @@
 // 財報圖表：讀 tw-stock-data 的共用資料（月營收、單季財報）並計算。只算數字，不畫圖（畫圖在 fin-view.js）
 // 原則：null 不可當 0；資料不足就回傳 null，由畫面標「資料不足」。規格見 docs/財報圖表-規格.md
-import { isNum, quantile } from './util.js?v=202612271607';
-import { snapK } from './twsplit.js?v=202612271607';
+import { isNum, quantile } from './util.js?v=202612272346';
+import { snapK } from './twsplit.js?v=202612272346';
 
 export const FIN = {
   BASE: 'https://raw.githubusercontent.com/htnvt241/tw-stock-data/main/data/',

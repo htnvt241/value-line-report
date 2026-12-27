@@ -1,5 +1,5 @@
 // 大盤盈再表溫度計（盈再表頁「大盤溫度計」分頁）：讀 data/thermo-index.json，用 ECharts 畫加權指數＋溫度
-import { judge, latestRev, STATES } from './thermo-signal.js?v=202612271607';
+import { judge, latestRev, STATES } from './thermo-signal.js?v=202612272346';
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let chart = null;
