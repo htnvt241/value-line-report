@@ -1,14 +1,14 @@
 // 財報圖表：讀 tw-stock-data 的共用資料（月營收、單季財報）並計算。只算數字，不畫圖（畫圖在 fin-view.js）
 // 原則：null 不可當 0；資料不足就回傳 null，由畫面標「資料不足」。規格見 docs/財報圖表-規格.md
-import { isNum, quantile } from './util.js?v=202612271525';
-import { snapK } from './twsplit.js?v=202612271525';
+import { isNum, quantile } from './util.js?v=202612271607';
+import { snapK } from './twsplit.js?v=202612271607';
 
 export const FIN = {
   BASE: 'https://raw.githubusercontent.com/htnvt241/tw-stock-data/main/data/',
   QUARTERS: 12, MONTHS: 36,
   DAYS_Q: 91,          // 一季以 91 天計：和 XQ 完全相同（台泥 2026Q3 售貨 58.8、收帳 73.7 天）；用 365÷4 會多 0.3%
   STRONG: 0.03,        // 交叉的明顯記號：前後兩季差距都 ≥ 3%（和 README 2026-12-27 的驗證定義相同）
-  PE_Q: [0.2, 0.5, 0.8], PE_YEARS: 5, PE_MIN: 100, // 本益比偏低／中間／偏高；至少要有 100 週
+  PE_YEARS: 5, PE_MIN: 24, PE_AXIS: 6, // 本益比河流圖：近 5 年每月一點；至少 24 個月有獲利；縱軸最高到「最高股價 × 6」
   UNTESTED: /金融|保險|證券|銀行|建材|營造/, // 交叉驗證時排除的產業
 };
 const NEED = ['rev', 'cogs', 'gp', 'op', 'nonop', 'pretax', 'tax', 'ni', 'nip', 'eps', 'cfo', 'capex', 'assets', 'liab', 'cap', 'inv', 'ar'];
@@ -143,18 +143,22 @@ export function peBand(stock, today) {
     const v = [0, 1, 2, 3].map((i) => eps.get(qAdd(k, -i)));
     return v.every(isNum) ? { k, v: v.reduce((a, b) => a + b, 0) } : null;
   };
-  // 每週最後一個交易日，加上最新一天
-  const from = `${+today.slice(0, 4) - FIN.PE_YEARS}${today.slice(4)}`;
-  const wk = new Map();
-  for (const [d, c] of stock.daily) if (d >= from) wk.set(Math.floor((Date.parse(d) / 86400000 + 3) / 7), [d, c]);
-  const rows = [...wk.values()].map(([d, c]) => { const t = ttmAt(d); return { d, c, k: t && t.k, ttm: t ? t.v : null, pe: t && t.v > 0 ? c / t.v : null }; });
-  const pes = rows.map((r) => r.pe).filter(isNum);
-  const enough = pes.length >= FIN.PE_MIN;
-  const mult = enough ? FIN.PE_Q.map((p) => quantile(pes, p)) : null;
-  for (const r of rows) r.band = mult && r.ttm > 0 ? mult.map((m) => m * r.ttm) : [null, null, null];
-  const last = rows[rows.length - 1] || null;
+  // 每月一點：月均價（當月每日收盤平均）；近四季 EPS 用當月最後一個交易日已知的季報
+  const from = `${+today.slice(0, 4) - FIN.PE_YEARS}${today.slice(4, 7)}`;
+  const mon = new Map();
+  for (const [d, c] of stock.daily) { const m = d.slice(0, 7); if (m >= from) { const o = mon.get(m) || { s: 0, n: 0 }; o.s += c; o.n++; o.d = d; o.c = c; mon.set(m, o); } }
+  const rows = [...mon].map(([m, o]) => { const t = ttmAt(o.d), avg = o.s / o.n; return { m, d: o.d, close: o.c, avg, k: t && t.k, ttm: t ? t.v : null, pe: t && t.v > 0 ? avg / t.v : null }; });
+  const pes = rows.map((r) => r.pe).filter(isNum), enough = pes.length >= FIN.PE_MIN;
+  const lo = Math.min(...pes), hi = Math.max(...pes), five = [0, 1, 2, 3, 4, 5];
+  // time：依時間切，每區各占 20% 的月份；even：最低到最高平均切 5 等分
+  const mult = enough ? { time: five.map((i) => quantile(pes, i / 5)), even: five.map((i) => lo + ((hi - lo) * i) / 5) } : null;
+  const r = rows[rows.length - 1];
+  const last = r ? { ...r, pe: r.ttm > 0 ? r.close / r.ttm : null } : null; // 目前：用最新收盤價
   const rank = enough && last && isNum(last.pe) ? pes.filter((x) => x < last.pe).length / pes.length : null;
-  return { rows, mult, n: pes.length, last, rank };
+  // 近四季虧損（或缺 EPS）的連續月份：[起, 迄]
+  const gaps = [];
+  rows.forEach((x, i) => { if (!isNum(x.pe)) { const g = gaps[gaps.length - 1]; if (g && g[1] === i - 1) g[1] = i; else gaps.push([i, i]); } });
+  return { rows, mult, n: pes.length, last, rank, gaps };
 }
 
 // ===== (5) 營運天數 =====

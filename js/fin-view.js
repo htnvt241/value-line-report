@@ -1,8 +1,8 @@
 // 「財報圖表」分頁的畫面：6 張圖（點到分頁才載入）。計算在 fin-data.js
-import { isNum } from './util.js?v=202612271525';
-import { issuedShares } from './twsplit.js?v=202612271525';
-import { twInfo } from './suggest.js?v=202612271525';
-import { FIN, loadFin, revSeries, epsSplit, marginRows, peBand, turnover, cashRows, staleNote } from './fin-data.js?v=202612271525';
+import { isNum } from './util.js?v=202612271607';
+import { issuedShares } from './twsplit.js?v=202612271607';
+import { twInfo } from './suggest.js?v=202612271607';
+import { FIN, loadFin, revSeries, epsSplit, marginRows, peBand, turnover, cashRows, staleNote } from './fin-data.js?v=202612271607';
 
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
 const C = { blue: '#257de0', orange: '#f47230', aqua: '#00b894', yellow: '#f2a600', gray: '#a3acb8', ink: '#1d232a', good: '#15803d', bad: '#dc2626', grid: '#eceff3', muted: '#6b7280' };
@@ -35,7 +35,7 @@ window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
 
 const CARDS = [
   ['rev', '(1) 月營收動能'], ['eps', '(2) 本業、業外 EPS'], ['margin', '(3) 營收、毛利率、營益率'],
-  ['pe', '(4) 股價與本益比區間'], ['days', '(5) 營運天數'], ['cash', '(6) 獲利與現金流'],
+  ['pe', '(4) 股價與本益比河流圖'], ['days', '(5) 營運天數'], ['cash', '(6) 獲利與現金流'],
 ];
 
 // 畫面入口。stock＝網站原本查到的台股資料（給第 4 張圖用），還沒查到時是 null；err＝查詢失敗的原因
@@ -198,27 +198,47 @@ function drawMargin() {
   });
 }
 
-// ===== (4) 股價與本益比區間 =====
+// ===== (4) 股價與本益比河流圖 =====
+const RIVER = ['#a9d2f5', '#c9ecec', '#fbf0b8', '#fbd3b0', '#f3aeb0']; // 由低到高
+const PE_MODE = { time: '依時間', even: '等間距' };
+let peMode = 'time';
+try { if (localStorage.getItem('peMode') === 'even') peMode = 'even'; } catch {}
 function drawPe() {
   if (!st.stock) { put('pe', { head: st.err ? `股價暫時取不到：${esc(st.err)}（其他 5 張圖不受影響）` : '<span class="muted">股價讀取中…（約 5–15 秒）</span>' }); return; }
-  const { rows, mult, last, rank, n: cnt } = peBand(st.stock, todayTW());
+  const { rows, mult, last, rank, n: cnt, gaps } = peBand(st.stock, todayTW());
   if (!last) { put('pe', { head: `${NA}：沒有股價。` }); return; }
-  const NM = ['偏低', '中間', '偏高'], col = [C.aqua, C.orange, '#6a4ce2'];
-  const head = !mult ? `目前股價 ${n(last.c)}。本益比區間${NA}：過去 ${FIN.PE_YEARS} 年只有 ${cnt} 週有獲利（至少要 ${FIN.PE_MIN} 週）。`
-    : !isNum(last.pe) ? `目前股價 ${n(last.c)}，近四季 EPS ${n(last.ttm)}，${isNum(last.ttm) ? '虧損，不畫本益比區間' : NA}。`
-    : `目前本益比 <b>${n(last.pe, 1)}</b> 倍（股價 ${n(last.c)} ÷ 近四季 EPS ${n(last.ttm)}），過去 ${FIN.PE_YEARS} 年有 <b>${Math.round(rank * 100)}%</b> 的時間比現在低`;
+  const head = !mult ? `目前股價 ${n(last.close)}。本益比河流圖${NA}：過去 ${FIN.PE_YEARS} 年只有 ${cnt} 個月有獲利（至少要 ${FIN.PE_MIN} 個月）。`
+    : !isNum(last.pe) ? `目前股價 ${n(last.close)}，近四季 EPS ${n(last.ttm)}，${isNum(last.ttm) ? '虧損，沒有本益比' : NA}。`
+    : `目前本益比 <b>${n(last.pe, 1)}</b> 倍（股價 ${n(last.close)} ÷ 近四季 EPS ${n(last.ttm)}），過去 ${FIN.PE_YEARS} 年有 <b>${Math.round(rank * 100)}%</b> 的月份比現在低`;
+  const M = mult && mult[peMode], names = M ? RIVER.map((_, i) => `${n(M[i], 1)}～${n(M[i + 1], 1)} 倍`) : [];
+  const band = (f) => rows.map((r) => (r.ttm > 0 ? f * r.ttm : null));
+  const area = (name, color, f) => ({ name, type: 'line', stack: 'river', data: band(f), showSymbol: false, connectNulls: false, lineStyle: { width: 0 }, itemStyle: { color: color || 'transparent' }, areaStyle: { color: color || 'transparent', opacity: 1 } });
+  // 縱軸：完整顯示河流；早年獲利高、倍數又大時，最多到最高股價的 6 倍，避免股價線被壓平
+  const pMax = Math.max(...rows.map((r) => r.avg)), top = M ? Math.max(...rows.map((r) => (r.ttm > 0 ? r.ttm * M[5] : 0))) : 0;
+  const lim = Math.max(pMax * 1.1, Math.min(top, pMax * FIN.PE_AXIS)), p10 = 10 ** Math.floor(Math.log10(lim)), yMax = Math.ceil((lim / p10) * 2) / 2 * p10;
+  const where = (r) => (M && isNum(r.pe) ? names[Math.max(0, Math.min(4, M.slice(1, 5).filter((x) => r.pe > x).length))] : null);
   put('pe', {
-    head,
+    head, height: 330,
     option: {
-      legend: legend(['股價', ...(mult ? NM.map((t, i) => `${t} ${n(mult[i], 1)} 倍`) : [])]), grid: { left: 52, right: 14, top: 34, bottom: 26 },
-      tooltip: tipBox((i) => { const r = rows[i]; return `<b>${r.d}</b>${li(C.ink, '股價', n(r.c))}${mult ? NM.map((t, j) => li(col[j], `${t}（${n(mult[j], 1)} 倍）`, isNum(r.band[j]) ? n(r.band[j]) : '虧損或資料不足')).join('') : ''}${plain('當時近四季 EPS', `${n(r.ttm)}${r.k ? `（到 ${r.k}）` : ''}`)}${plain('當時本益比', isNum(r.pe) ? n(r.pe, 1) + ' 倍' : '—')}`; }),
-      xAxis: axisX(rows.map((r) => r.d), { boundaryGap: false, axisLabel: { color: C.muted, fontSize: 11, hideOverlap: true, formatter: (v) => v.slice(2, 7).replace('-', '/') } }),
-      yAxis: axisY((v) => v.toLocaleString(), { scale: true }),
-      series: [line('股價', C.ink, rows.map((r) => r.c), { z: 5 }), ...(mult ? NM.map((t, j) => line(`${t} ${n(mult[j], 1)} 倍`, col[j], rows.map((r) => N(r.band[j])), { step: 'end', dash: true, lineStyle: { width: 1.5, color: col[j], type: 'dashed' } })) : [])],
+      legend: { ...legend([...names, '月均價']), icon: 'rect' }, grid: { left: 52, right: 14, top: 58, bottom: 26 },
+      tooltip: tipBox((i) => { const r = rows[i]; return `<b>${r.m.replace('-', '/')}</b>${li(C.ink, '月均價', n(r.avg))}${plain('近四季 EPS', `${n(r.ttm)}${r.k ? `（到 ${r.k}）` : ''}`)}${plain('本益比', isNum(r.pe) ? `<b>${n(r.pe, 1)} 倍</b>${M ? `，在 ${where(r)} 區` : ''}` : isNum(r.ttm) ? '虧損，沒有本益比' : NA)}${M && r.ttm > 0 ? RIVER.map((c, j) => li(c, names[j], `${n(M[j] * r.ttm)}～${n(M[j + 1] * r.ttm)}`)).reverse().join('') : ''}`; }),
+      xAxis: axisX(rows.map((r) => r.m), { boundaryGap: false, axisLabel: { color: C.muted, fontSize: 11, hideOverlap: true, formatter: (v) => v.slice(2).replace('-', '/') } }),
+      yAxis: axisY((v) => v.toLocaleString(), { min: 0, max: yMax, axisLabel: { color: C.muted, fontSize: 11, showMaxLabel: false, formatter: (v) => v.toLocaleString() } }),
+      series: [
+        ...(M ? [area('_', null, M[0]), ...RIVER.map((c, i) => area(names[i], c, M[i + 1] - M[i]))] : []),
+        line('月均價', C.ink, rows.map((r) => +r.avg.toFixed(2)), {
+          z: 6, lineStyle: { width: 2.5, color: C.ink },
+          // 虧損期間用灰底接起來，不用顏色硬連，避免畫出不存在的本益比
+          ...(M && gaps.length ? { markArea: { silent: true, itemStyle: { color: 'rgba(148,163,184,0.18)' }, label: { color: C.muted, fontSize: 11, position: 'insideTop' }, data: gaps.map(([a, b]) => [{ name: b - a >= 5 ? '近四季虧損\n沒有本益比' : '', xAxis: rows[Math.max(0, a - 1)].m }, { xAxis: rows[Math.min(rows.length - 1, b + 1)].m }]) } } : {}),
+        }),
+      ],
     },
-    foot: `三條線＝當時近四季 EPS × 過去 ${FIN.PE_YEARS} 年本益比由低到高第 20、50、80 百分位，近四季虧損的期間不畫。<b>這個區間沒有驗證過，只能看目前位置，不能當買賣訊號。</b>景氣循環股在獲利高峰時本益比常偏低，要特別小心。`,
-    table: mult ? { cols: ['日期', '股價', '近四季 EPS', '本益比', ...NM], rows: [...rows].reverse().filter((_, i) => i % 4 === 0).map((r) => [r.d, n(r.c), n(r.ttm), isNum(r.pe) ? n(r.pe, 1) : '—', ...r.band.map((v) => (isNum(v) ? n(v) : '—'))]) } : null,
+    foot: M ? `<div class="fin-switch no-print">切法：${Object.entries(PE_MODE).map(([k, t]) => `<button type="button" data-pemode="${k}" class="${k === peMode ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${peMode === 'time' ? `<b>依時間</b>：每種顏色各占過去 ${FIN.PE_YEARS} 年 20% 的月份，適合看「和平常比貴不貴」。` : `<b>等間距</b>：過去 ${FIN.PE_YEARS} 年最低到最高本益比平均切 5 等分，適合看「離歷史最高還有多遠」；曾有極端高點時，大部分時間會擠在最下面的顏色。`}
+      河流的高低跟著近四季 EPS 走，每月一點。${gaps.length ? '灰底＝近四季虧損或缺資料，沒有本益比。' : ''}${top > yMax ? '河流最上方有一部分超出圖外。' : ''}<b>沒有驗證過能預測漲跌，不能當買賣訊號。</b>景氣循環股在獲利高峰時本益比常偏低，要特別小心。` : '',
+    table: M ? { cols: ['月份', '月均價', '近四季 EPS', '本益比', '落在哪一區'], rows: [...rows].reverse().map((r) => [r.m.replace('-', '/'), n(r.avg), n(r.ttm), isNum(r.pe) ? n(r.pe, 1) : '—', where(r) || '—']) } : null,
   });
+  st.el.querySelectorAll('[data-pemode]').forEach((b) => b.addEventListener('click', () => { peMode = b.dataset.pemode; try { localStorage.setItem('peMode', peMode); } catch {} drawPe(); }));
 }
 
 // ===== (5) 營運天數 =====

@@ -372,3 +372,5 @@ tr.ck-next td, tr.ck-next th { background: var(--est); color: var(--est-ink); }
 @media (max-width: 900px) { .fin-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .fin-lamps { grid-template-columns: minmax(0, 1fr); } }
 @media print { .fin-card { break-inside: avoid; } .fin-table { display: none; } }
+.fin-switch { margin: 2px 0 4px; } .fin-switch button { padding: 2px 10px; font-size: 12.5px; background: #fff; color: var(--accent); border-color: var(--line); margin-right: 4px; }
+.fin-switch button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
