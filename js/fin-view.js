@@ -1,0 +1,267 @@
+// 「財報圖表」分頁的畫面：6 張圖（點到分頁才載入）。計算在 fin-data.js
+import { isNum } from './util.js?v=202612271525';
+import { issuedShares } from './twsplit.js?v=202612271525';
+import { twInfo } from './suggest.js?v=202612271525';
+import { FIN, loadFin, revSeries, epsSplit, marginRows, peBand, turnover, cashRows, staleNote } from './fin-data.js?v=202612271525';
+
+const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
+const C = { blue: '#257de0', orange: '#f47230', aqua: '#00b894', yellow: '#f2a600', gray: '#a3acb8', ink: '#1d232a', good: '#15803d', bad: '#dc2626', grid: '#eceff3', muted: '#6b7280' };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NA = '資料不足';
+const n = (v, d = 2) => (isNum(v) ? v.toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-(0(\.0+)?)$/, '$1') : NA);
+const sg = (v, d = 2) => (isNum(v) ? (+v.toFixed(d) > 0 ? '+' : '') + n(v, d) : NA);
+const pct = (v, d = 1) => (isNum(v) ? n(v * 100, d) + '%' : NA);
+const spct = (v, d = 1) => (isNum(v) ? sg(v * 100, d) + '%' : NA);
+const pt = (v) => (isNum(v) ? sg(v * 100, 1) + ' 個百分點' : NA);
+const yi = (v) => (isNum(v) ? n(v / 1e5, Math.abs(v) >= 1e8 ? 0 : 2) + ' 億' : NA); // 千元 → 億
+const ymT = (m) => `${m.slice(0, 4)}/${m.slice(4)}`;
+const qT = (k) => `${k.slice(2, 4)}Q${k[5]}`;
+const todayTW = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+
+let ecP = null;
+function loadECharts() {
+  if (window.echarts) return Promise.resolve();
+  if (!ecP) ecP = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = ECHARTS; s.onload = () => res(); s.onerror = () => { ecP = null; rej(new Error('圖表程式（ECharts）載入失敗，請重新整理')); };
+    document.head.appendChild(s);
+  });
+  return ecP;
+}
+
+let charts = [], st = null, gen = 0; // st：目前畫面上的股票 { id, el, Q, M, info, issued, stock, err }
+const dispose = () => { charts.forEach((c) => c.dispose()); charts = []; };
+window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
+
+const CARDS = [
+  ['rev', '(1) 月營收動能'], ['eps', '(2) 本業、業外 EPS'], ['margin', '(3) 營收、毛利率、營益率'],
+  ['pe', '(4) 股價與本益比區間'], ['days', '(5) 營運天數'], ['cash', '(6) 獲利與現金流'],
+];
+
+// 畫面入口。stock＝網站原本查到的台股資料（給第 4 張圖用），還沒查到時是 null；err＝查詢失敗的原因
+export async function renderFin(el, id, stock, err) {
+  if (st && st.id === id && st.el === el && el.querySelector(st.ready ? '.fin' : '.fin-loading')) { setStock(stock, err); return; }
+  const my = ++gen;
+  dispose();
+  st = { id, el, stock, err };
+  const s = st;
+  el.innerHTML = `<section class="report fin-loading"><p class="muted">讀取 ${esc(id)} 的財報圖表中…</p></section>`;
+  try {
+    const wait = new Promise((r) => setTimeout(() => r(null), 4000)); // 名稱、產業查不到時不要一直等
+    const [d, info, issued] = await Promise.all([loadFin(id), Promise.race([twInfo(id).catch(() => null), wait]), issuedShares(id), loadECharts()]);
+    if (my !== gen) return;
+    if (!el.querySelector('.fin-loading')) { st = null; return; } // 載入途中已切到別的頁面
+    Object.assign(s, d, { info, issued, ready: true });
+  } catch (e) {
+    if (my !== gen) return;
+    console.error(e);
+    st = null;
+    if (!el.querySelector('.fin-loading')) return;
+    el.innerHTML = `<section class="report"><p class="bad">${esc(e.message)}</p></section>`;
+    return;
+  }
+  el.innerHTML = `<div class="fin"><section class="report fin-top"></section><div class="fin-grid">${CARDS.map(([k, t]) => `<section class="report fin-card" data-fin="${k}"><h3>${t}</h3><div class="fin-body"></div></section>`).join('')}</div>
+    <p class="muted fin-src">資料來源：公開資訊觀測站（共用資料 tw-stock-data）；第 (4) 張的股價與 EPS 來自 FinMind。季報為單季數字。圖表只整理已公布的數字，僅供研究參考，不構成投資建議。</p></div>`;
+  drawTop(); drawRev(); drawEps(); drawMargin(); drawPe(); drawDays(); drawCash();
+}
+function setStock(stock, err) {
+  if (!st.ready) { if (stock) st.stock = stock; if (err) st.err = err; return; }
+  if ((!stock || stock === st.stock) && (err || null) === (st.err || null)) return;
+  st.stock = stock || st.stock; st.err = err;
+  drawPe();
+  if (!st.info && st.stock) { drawTop(); drawDays(); }
+}
+
+const industry = () => (st.info && st.info.ind) || (st.stock && st.stock.industry) || '';
+const isFinance = () => /金融|保險|證券|銀行/.test(industry());
+
+// ===== 共用：把一張圖放進卡片 =====
+function put(key, { head, option, foot = '', table, height = 270 }) {
+  const body = st.el.querySelector(`[data-fin="${key}"] .fin-body`);
+  if (!body) return;
+  charts = charts.filter((c) => { if (body.contains(c.getDom())) { c.dispose(); return false; } return true; });
+  body.innerHTML = `<p class="fin-head">${head}</p>${option ? `<div class="fin-chart" style="height:${height}px" role="img" aria-label="${esc(head.replace(/<[^>]+>/g, ''))}"></div>` : ''}${foot ? `<div class="fin-foot">${foot}</div>` : ''}
+    ${table ? `<details class="fin-table"><summary>看數字</summary><div class="fin-scroll"><table><thead><tr>${table.cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}`;
+  if (!option) return;
+  const c = window.echarts.init(body.querySelector('.fin-chart'));
+  c.setOption({ animation: false, textStyle: { fontFamily: 'inherit' }, ...option });
+  charts.push(c);
+}
+const axisX = (data, x = {}) => ({ type: 'category', data, axisTick: { show: false }, axisLine: { lineStyle: { color: '#c3cad3' } }, axisLabel: { color: C.muted, hideOverlap: true, fontSize: 11 }, ...x });
+const axisY = (f, x = {}) => ({ type: 'value', axisLabel: { color: C.muted, fontSize: 11, formatter: f }, splitLine: { lineStyle: { color: C.grid } }, splitNumber: 4, ...x });
+const line = (name, color, data, x = {}) => ({ name, type: 'line', data, showSymbol: false, symbolSize: 8, itemStyle: { color }, lineStyle: { width: 2, color, ...(x.dash ? { type: 'dashed' } : {}) }, connectNulls: false, ...x });
+const legend = (data) => ({ top: 0, left: 0, itemWidth: 16, itemHeight: 9, itemGap: 12, textStyle: { color: '#374151', fontSize: 12 }, data });
+const tipBox = (f) => ({ trigger: 'axis', confine: true, axisPointer: { type: 'line', lineStyle: { color: '#94a3b8' } }, textStyle: { fontSize: 12, color: C.ink }, formatter: (ps) => f(ps[0].dataIndex) });
+const li = (color, name, val) => `<br><span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${color}"></span>${name}：<b>${val}</b>`;
+const plain = (name, val) => `<br><span style="display:inline-block;width:16px"></span>${name}：${val}`;
+const zero = { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#6b7280', type: 'solid', width: 1 }, data: [{ yAxis: 0 }] };
+const N = (v) => (isNum(v) ? v : null);
+
+// ===== 最上方：公司、資料時間、負債比、三個燈號 =====
+const accText = (r) => (!r || r.acc === null ? NA : r.acc ? (r.y3 < 0 ? '加速，但仍衰退' : '營收加速') : '沒有加速');
+const CROSS = { death: '死亡交叉（好轉）', gold: '黃金交叉（轉差，警訊）' };
+function drawTop() {
+  const { Q, M, id } = st;
+  const lq = Object.keys(Q).sort().pop(), rv = revSeries(M), r = rv[rv.length - 1], t = turnover(Q, M, industry());
+  const debt = lq && isNum(Q[lq].liab) && Q[lq].assets > 0 ? Q[lq].liab / Q[lq].assets : null;
+  const x = [...t.rows].reverse().find((v) => v.cross);
+  const lamp = (title, val, cls, sub) => `<div class="fin-lamp ${cls}"><small>${title}</small><b>${val}</b><span>${sub}</span></div>`;
+  const stale = staleNote(Q, M, todayTW());
+  const name = (st.info && st.info.name) || (st.stock && st.stock.name) || '';
+  const crossLamp = t.mode === 'na' ? lamp('營運天數交叉', '不適用', '', '財報沒有存貨、應收或營收科目')
+    : t.untested ? lamp('營運天數交叉', '不標示', '', esc(untestedText(t)))
+    : !isNum(t.rows[t.rows.length - 1].now.t) ? lamp('營運天數交叉', NA, '', `${lq} 缺存貨或應收帳款資料`)
+    : x ? lamp('最近一次營運天數交叉', CROSS[x.cross], x.cross === 'gold' ? 'warn' : x.acc ? 'good' : '', `${x.key}｜${x.cross === 'death' ? `當時營收${x.acc === null ? '是否加速：資料不足' : x.acc ? '也加速，較強' : '沒有加速，偏弱'}` : `差距 ${spct(x.g)}`}${x.strong ? '' : '｜差距小'}`)
+    : lamp('營運天數交叉', `近 ${t.rows.length} 季沒有`, '', '');
+  st.el.querySelector('.fin-top').innerHTML = `<div class="fin-title"><h2><span class="tk">${esc(id)}</span> ${esc(name)} <small class="muted">${esc(industry())}</small></h2>
+      <div class="muted">財報到 <b>${lq || NA}</b>｜月營收到 <b>${r ? ymT(r.m) : NA}</b>｜負債比 <b>${pct(debt)}</b></div></div>
+    <div class="fin-lamps">
+      ${lamp('營收動能', accText(r), r && r.acc && r.y3 >= 0 ? 'good' : '', r ? `近 3 月 ${spct(r.y3)}，近 12 月 ${spct(r.y12)}` : '')}
+      ${lamp('單月營收創 12 個月新高', !r || r.high === null ? NA : r.high ? '是' : '否', r && r.high ? 'good' : '', r ? `${ymT(r.m)} ${yi(r.rev)}` : '')}
+      ${crossLamp}
+    </div>${stale.length ? `<p class="fin-stale">⚠ ${esc(stale.join('；'))}</p>` : ''}`;
+}
+
+// ===== (1) 月營收動能 =====
+function drawRev() {
+  const R = revSeries(st.M);
+  if (!R.some((r) => isNum(r.y3))) { put('rev', { head: `${NA}：月營收不到可以比較的月數。` }); return; }
+  const last = R[R.length - 1], base = R.map((r) => [r.y3, r.y12].filter(isNum)), P = (v) => (isNum(v) ? +(v * 100).toFixed(2) : null);
+  const area = [];
+  R.forEach((r, i) => { if (r.acc) { const a = area[area.length - 1]; if (a && a[1] === i - 1) a[1] = i; else area.push([i, i]); } });
+  const labels = R.map((r) => ymT(r.m).slice(2));
+  put('rev', {
+    head: `${ymT(last.m)}：近 3 月年增 <b>${spct(last.y3)}</b>，近 12 月 <b>${spct(last.y12)}</b> → <b>${accText(last)}</b>${last.high ? '，單月營收創 12 個月新高' : ''}`,
+    option: {
+      legend: legend(['近 3 月年增率', '近 12 月年增率', '創 12 個月新高']), grid: { left: 46, right: 14, top: 34, bottom: 26 },
+      tooltip: tipBox((i) => { const r = R[i]; return `<b>${ymT(r.m)}</b>　${accText(r)}${li(C.blue, '近 3 月年增率', spct(r.y3))}${li(C.orange, '近 12 月年增率', spct(r.y12))}${plain('當月營收', yi(r.rev))}${plain('創 12 個月新高', r.high === null ? NA : r.high ? '是' : '否')}`; }),
+      xAxis: axisX(labels), yAxis: axisY((v) => v + '%'),
+      series: [
+        line('近 3 月年增率', C.blue, R.map((r) => P(r.y3)), { z: 4, markLine: zero, markArea: { silent: true, itemStyle: { color: 'rgba(37,125,224,0.09)' }, data: area.map(([a, b]) => [{ xAxis: a }, { xAxis: b }]) } }),
+        line('近 12 月年增率', C.orange, R.map((r) => P(r.y12))),
+        { name: '創 12 個月新高', type: 'scatter', symbol: 'diamond', symbolSize: 10, z: 5, itemStyle: { color: C.yellow, borderColor: '#fff', borderWidth: 1.5 }, data: R.map((r, i) => (r.high && base[i].length ? P(isNum(r.y3) ? r.y3 : r.y12) : null)) },
+      ],
+    },
+    foot: '淡藍底＝營收加速（近 3 月年增率高於近 12 月）。這是目前驗證過最有參考價值的指標，但差距是平均值，不是每檔都有效；股價也常已先反映。',
+    table: { cols: ['月份', '當月營收', '近 3 月年增', '近 12 月年增', '加速', '12 個月新高'], rows: [...R].reverse().map((r) => [ymT(r.m), yi(r.rev), spct(r.y3), spct(r.y12), r.acc === null ? NA : r.acc ? '是' : '否', r.high === null ? NA : r.high ? '是' : '否']) },
+  });
+}
+
+// ===== (2) EPS 拆分 =====
+function drawEps() {
+  const { rows, k, adj, mode } = epsSplit(st.Q, st.issued);
+  const lastR = [...rows].reverse().find((r) => isNum(r.eps));
+  if (!lastR) { put('eps', { head: `${NA}：沒有 EPS 或股本資料。` }); return; }
+  const P = mode === 'op' ? [['op', '本業', C.blue], ['nonop', '業外', C.orange], ['tax', '所得稅', C.aqua], ['nci', '非控制權益', C.yellow], ['other', '其他', C.gray]]
+    : [['pretax', '稅前淨利', C.blue], ['tax', '所得稅', C.aqua], ['nci', '非控制權益', C.yellow], ['other', '其他', C.gray]];
+  const ok = (r) => r.other !== undefined;
+  const head = ok(lastR) ? `${lastR.key} EPS <b>${n(lastR.eps)}</b> 元 ＝ ${P.filter(([f]) => isNum(lastR[f]) && Math.abs(lastR[f]) >= 0.005).map(([f, t]) => `${t} ${sg(lastR[f])}`).join('、') || '各項接近 0'}` : `${lastR.key} EPS <b>${n(lastR.eps)}</b> 元（部分科目${NA}，不拆分）`;
+  put('eps', {
+    head, height: 290,
+    option: {
+      legend: legend([...P.map((p) => p[1]), 'EPS']), grid: { left: 46, right: 14, top: 54, bottom: 26 },
+      tooltip: { ...tipBox((i) => { const r = rows[i]; return `<b>${r.key}</b>　EPS ${n(r.eps)} 元${ok(r) ? P.map(([f, t, c]) => (isNum(r[f]) ? li(c, t, sg(r[f])) : '')).join('') : `<br>${NA}，不拆分`}`; }), axisPointer: { type: 'shadow' } },
+      xAxis: axisX(rows.map((r) => qT(r.key))), yAxis: axisY((v) => +v.toFixed(2)),
+      series: [
+        ...P.map(([f, t, c], i) => ({ name: t, type: 'bar', stack: 'e', barMaxWidth: 24, itemStyle: { color: c, borderColor: '#fff', borderWidth: 1 }, data: rows.map((r) => N(r[f])), ...(i ? {} : { markLine: zero }) })),
+        { name: 'EPS', type: 'line', data: rows.map((r) => N(r.eps)), symbol: 'circle', symbolSize: 8, z: 6, itemStyle: { color: C.ink, borderColor: '#fff', borderWidth: 1.5 }, lineStyle: { width: 1.5, color: C.ink } },
+      ],
+    },
+    foot: `0 以上是賺、以下是扣掉的，黑點是財報公布的 EPS，各項加總等於 EPS。${mode === 'op' ? '' : '這家公司的財報沒有營業利益科目（多為金融業），不分本業、業外。'}「其他」是特別股股利、股數變動和四捨五入的差額。第 4 季由全年減前三季得出，是近似值。${k !== 1 ? `已換算成目前面額（${+(10 / k).toFixed(2)} 元）。` : ''}${adj !== 1 ? '這家公司計算 EPS 的股數和股本差距較大，每股金額依財報 EPS 反推股數。' : ''}`,
+    table: { cols: ['季', 'EPS', ...P.map((p) => p[1])], rows: [...rows].reverse().map((r) => [r.key, n(r.eps), ...P.map(([f]) => (ok(r) ? sg(r[f]) : NA))]) },
+  });
+}
+
+// ===== (3) 營收、毛利率、營益率 =====
+function drawMargin() {
+  const R = marginRows(st.Q), last = R[R.length - 1];
+  if (!R.some((r) => isNum(r.gm) || isNum(r.om))) { put('margin', { head: '不適用：財報沒有營收、毛利科目（多為金融業）。' }); return; }
+  const cut = -1, low = R.some((r) => r.gm < cut || r.om < cut), P = (v) => (isNum(v) ? +(v * 100).toFixed(2) : null);
+  // 記號的方向表示和去年同期比：▲ 上升、▼ 下降
+  const pts = (f, d) => R.map((r) => ({ value: P(r[f]), symbol: isNum(r[d]) ? 'triangle' : 'circle', symbolRotate: r[d] < 0 ? 180 : 0 }));
+  put('margin', {
+    head: `${last.key}：毛利率 <b>${pct(last.gm)}</b>（比去年同期 ${pt(last.dgm)}）、營益率 <b>${pct(last.om)}</b>（${pt(last.dom)}）、營收年增 <b>${spct(last.revYoY)}</b>`,
+    height: 330,
+    option: {
+      legend: legend(['毛利率', '營益率', '單季營收']), axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      tooltip: tipBox((i) => { const r = R[i]; return `<b>${r.key}</b>${li(C.blue, '毛利率', `${pct(r.gm)}（比去年同期 ${pt(r.dgm)}）`)}${li(C.orange, '營益率', `${pct(r.om)}（比去年同期 ${pt(r.dom)}）`)}${li(C.gray, '營收', `${yi(r.rev)}（年增 ${spct(r.revYoY)}）`)}`; }),
+      grid: [{ left: 52, right: 14, top: 34, height: 155 }, { left: 52, right: 14, top: 222, height: 78 }],
+      xAxis: [axisX(R.map((r) => qT(r.key)), { boundaryGap: true, axisLabel: { show: false } }), axisX(R.map((r) => qT(r.key)), { gridIndex: 1 })],
+      yAxis: [axisY((v) => +v.toFixed(1) + '%', { scale: true, ...(low ? { min: cut * 100 } : {}) }), axisY((v) => +(v / 1e5).toFixed(2) + ' 億', { gridIndex: 1, splitNumber: 2 })],
+      series: [
+        line('毛利率', C.blue, pts('gm', 'dgm'), { showSymbol: true, symbolSize: 10 }), line('營益率', C.orange, pts('om', 'dom'), { showSymbol: true, symbolSize: 10 }),
+        { name: '單季營收', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 24, itemStyle: { color: C.gray, borderRadius: [4, 4, 0, 0] }, data: R.map((r) => N(r.rev)) },
+      ],
+    },
+    foot: `▲＝比去年同期高、▼＝比去年同期低。驗證結果：看「比去年同期好多少」有參考價值，看「數字多高」沒有。${low ? '低於 −100% 的季超出圖外，請看數字表。' : ''}`,
+    table: { cols: ['季', '營收', '年增', '毛利率', '比去年同期', '營益率', '比去年同期'], rows: [...R].reverse().map((r) => [r.key, yi(r.rev), spct(r.revYoY), pct(r.gm), pt(r.dgm), pct(r.om), pt(r.dom)]) },
+  });
+}
+
+// ===== (4) 股價與本益比區間 =====
+function drawPe() {
+  if (!st.stock) { put('pe', { head: st.err ? `股價暫時取不到：${esc(st.err)}（其他 5 張圖不受影響）` : '<span class="muted">股價讀取中…（約 5–15 秒）</span>' }); return; }
+  const { rows, mult, last, rank, n: cnt } = peBand(st.stock, todayTW());
+  if (!last) { put('pe', { head: `${NA}：沒有股價。` }); return; }
+  const NM = ['偏低', '中間', '偏高'], col = [C.aqua, C.orange, '#6a4ce2'];
+  const head = !mult ? `目前股價 ${n(last.c)}。本益比區間${NA}：過去 ${FIN.PE_YEARS} 年只有 ${cnt} 週有獲利（至少要 ${FIN.PE_MIN} 週）。`
+    : !isNum(last.pe) ? `目前股價 ${n(last.c)}，近四季 EPS ${n(last.ttm)}，${isNum(last.ttm) ? '虧損，不畫本益比區間' : NA}。`
+    : `目前本益比 <b>${n(last.pe, 1)}</b> 倍（股價 ${n(last.c)} ÷ 近四季 EPS ${n(last.ttm)}），過去 ${FIN.PE_YEARS} 年有 <b>${Math.round(rank * 100)}%</b> 的時間比現在低`;
+  put('pe', {
+    head,
+    option: {
+      legend: legend(['股價', ...(mult ? NM.map((t, i) => `${t} ${n(mult[i], 1)} 倍`) : [])]), grid: { left: 52, right: 14, top: 34, bottom: 26 },
+      tooltip: tipBox((i) => { const r = rows[i]; return `<b>${r.d}</b>${li(C.ink, '股價', n(r.c))}${mult ? NM.map((t, j) => li(col[j], `${t}（${n(mult[j], 1)} 倍）`, isNum(r.band[j]) ? n(r.band[j]) : '虧損或資料不足')).join('') : ''}${plain('當時近四季 EPS', `${n(r.ttm)}${r.k ? `（到 ${r.k}）` : ''}`)}${plain('當時本益比', isNum(r.pe) ? n(r.pe, 1) + ' 倍' : '—')}`; }),
+      xAxis: axisX(rows.map((r) => r.d), { boundaryGap: false, axisLabel: { color: C.muted, fontSize: 11, hideOverlap: true, formatter: (v) => v.slice(2, 7).replace('-', '/') } }),
+      yAxis: axisY((v) => v.toLocaleString(), { scale: true }),
+      series: [line('股價', C.ink, rows.map((r) => r.c), { z: 5 }), ...(mult ? NM.map((t, j) => line(`${t} ${n(mult[j], 1)} 倍`, col[j], rows.map((r) => N(r.band[j])), { step: 'end', dash: true, lineStyle: { width: 1.5, color: col[j], type: 'dashed' } })) : [])],
+    },
+    foot: `三條線＝當時近四季 EPS × 過去 ${FIN.PE_YEARS} 年本益比由低到高第 20、50、80 百分位，近四季虧損的期間不畫。<b>這個區間沒有驗證過，只能看目前位置，不能當買賣訊號。</b>景氣循環股在獲利高峰時本益比常偏低，要特別小心。`,
+    table: mult ? { cols: ['日期', '股價', '近四季 EPS', '本益比', ...NM], rows: [...rows].reverse().filter((_, i) => i % 4 === 0).map((r) => [r.d, n(r.c), n(r.ttm), isNum(r.pe) ? n(r.pe, 1) : '—', ...r.band.map((v) => (isNum(v) ? n(v) : '—'))]) } : null,
+  });
+}
+
+// ===== (5) 營運天數 =====
+const untestedText = (t) => (t.mode === 'ar' ? '沒有存貨、只看收帳天數，此類公司未驗證' : t.noIndustry ? '查不到產業別，無法確認是否驗證過' : `${t.untested}：此類公司未驗證`);
+function drawDays() {
+  const t = turnover(st.Q, st.M, industry()), R = t.rows, last = R[R.length - 1];
+  if (t.mode === 'na') { put('days', { head: '不適用或資料不足：財報沒有可計算的存貨、應收帳款或營收科目。' }); return; }
+  const state = !isNum(last.g) ? `和去年同期比較：${NA}` : `比去年同期 <b>${last.g > 0 ? '多' : last.g < 0 ? '少' : '差'} ${n(Math.abs(last.g) * 100, 1)}%</b>（${last.g < 0 ? '周轉變快' : last.g > 0 ? '周轉變慢' : '相同'}）`;
+  const mk = R.map((r, i) => (r.cross ? {
+    coord: [i, r.now.t], symbol: 'triangle', symbolRotate: r.cross === 'gold' ? 0 : 180, symbolSize: r.strong ? 17 : 10, symbolOffset: [0, r.cross === 'gold' ? -12 : 12],
+    itemStyle: r.strong ? { color: r.cross === 'gold' ? C.bad : C.good, borderColor: '#fff', borderWidth: 1 } : { color: '#fff', borderColor: r.cross === 'gold' ? C.bad : C.good, borderWidth: 1.5 },
+    label: { show: r.strong, position: r.cross === 'gold' ? 'top' : 'bottom', color: C.ink, fontSize: 11, fontWeight: 'bold', formatter: r.cross === 'gold' ? '轉差' : `好轉${r.acc ? '\n＋營收加速' : ''}` },
+  } : null)).filter(Boolean);
+  const d = (v) => (isNum(v) ? n(v, 1) + ' 天' : NA);
+  const part = (r, f) => `${d(r.now[f])}（去年 ${d(r.ly[f])}）`;
+  put('days', {
+    head: `${last.key}：<b>${d(last.now.t)}</b>，${state}${last.cross ? ` → <b>${CROSS[last.cross]}</b>${last.strong ? '' : '，差距小'}` : ''}`,
+    height: 290,
+    option: {
+      legend: legend(['今年', '去年同期']), grid: { left: 46, right: 24, top: 40, bottom: 26 },
+      tooltip: tipBox((i) => { const r = R[i]; return `<b>${r.key}</b>${r.cross ? `　${CROSS[r.cross]}${r.strong ? '' : '（差距小）'}` : ''}${li(C.blue, '今年', d(r.now.t))}${li(C.gray, '去年同期', d(r.ly.t))}${plain('差距', `${spct(r.g)}（上一季 ${spct(r.g0)}）`)}${t.mode === 'both' ? plain('存貨天數', part(r, 'inv')) : ''}${plain('收款天數', part(r, 'ar'))}${plain(`當時營收加速（到 ${ymT(r.accM)}）`, r.acc === null ? NA : r.acc ? '是' : '否')}`; }),
+      xAxis: axisX(R.map((r) => qT(r.key))), yAxis: axisY((v) => +v.toFixed(1), { scale: true, boundaryGap: ['12%', '12%'] }),
+      series: [line('今年', C.blue, R.map((r) => N(r.now.t)), { showSymbol: true, z: 4, markPoint: { silent: true, data: mk } }), line('去年同期', C.gray, R.map((r) => N(r.ly.t)), { dash: true, showSymbol: true, symbolSize: 6 })],
+    },
+    foot: `${last.key} ${t.mode === 'both' ? `存貨 ${part(last, 'inv')}、` : '這家公司沒有存貨，只看'}收款 ${part(last, 'ar')}。<br>${t.untested ? `<b>不標示交叉</b>：${esc(untestedText(t))}。` : `<span class="gold">▲ 轉差</span>＝黃金交叉（由少於變成多於去年同期），可當警訊；<span class="death">▼ 好轉</span>＝死亡交叉，單獨看偏弱，和營收加速同時出現才算較強。實心＝前後兩季差距都在 3% 以上，空心＝差距小。`}`,
+    table: { cols: ['季', '今年', '去年同期', '差距', ...(t.mode === 'both' ? ['存貨天數', '收款天數'] : []), '交叉'], rows: [...R].reverse().map((r) => [r.key, d(r.now.t), d(r.ly.t), spct(r.g), ...(t.mode === 'both' ? [d(r.now.inv), d(r.now.ar)] : []), r.cross ? CROSS[r.cross] + (r.strong ? '' : '，差距小') : t.untested ? '未驗證' : '—']) },
+  });
+}
+
+// ===== (6) 獲利與現金流 =====
+function drawCash() {
+  const R = cashRows(st.Q), last = R[R.length - 1];
+  if (!R.some((r) => isNum(r.ni) || isNum(r.cfo))) { put('cash', { head: `${NA}：不到連續四季的資料。` }); return; }
+  const cmp = isNum(last.ni) && isNum(last.cfo) && !isFinance() ? (last.ni > 0 ? (last.cfo >= last.ni ? '，有賺、現金也有進來' : last.cfo > 0 ? '，進來的現金比帳面獲利少' : '，帳面有賺、現金卻是流出') : '') : '';
+  put('cash', {
+    head: `近四季（到 ${last ? last.key : NA}）：稅後淨利 <b>${yi(last.ni)}</b>、營業現金流 <b>${yi(last.cfo)}</b>、自由現金流 <b>${yi(last.fcf)}</b>${cmp}`,
+    option: {
+      legend: legend(['稅後淨利', '營業現金流', '自由現金流']), grid: { left: 62, right: 14, top: 34, bottom: 26 },
+      tooltip: tipBox((i) => { const r = R[i]; return `<b>近四季（到 ${r.key}）</b>${li(C.blue, '稅後淨利', yi(r.ni))}${li(C.orange, '營業現金流', yi(r.cfo))}${li(C.aqua, '自由現金流', yi(r.fcf))}`; }),
+      xAxis: axisX(R.map((r) => qT(r.key))), yAxis: axisY((v) => (+(v / 1e5).toFixed(2)).toLocaleString() + ' 億'),
+      series: [line('稅後淨利', C.blue, R.map((r) => N(r.ni)), { showSymbol: true, markLine: zero }), line('營業現金流', C.orange, R.map((r) => N(r.cfo)), { showSymbol: true }), line('自由現金流', C.aqua, R.map((r) => N(r.fcf)), { showSymbol: true })],
+    },
+    foot: `自由現金流＝營業現金流 − 購買廠房設備的支出。稅後淨利含非控制權益。${isFinance() ? '金融業的營業現金流包含存放款、投資的進出，和一般公司意義不同。' : ''}${R.some((r) => isNum(r.cfo) && !isNum(r.fcf)) ? '部分季的財報沒有列廠房設備支出，自由現金流標為資料不足，不當成 0。' : ''}`,
+    table: { cols: ['近四季到', '稅後淨利', '營業現金流', '自由現金流'], rows: [...R].reverse().map((r) => [r.key, yi(r.ni), yi(r.cfo), yi(r.fcf)]) },
+  });
+}

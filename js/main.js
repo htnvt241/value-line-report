@@ -1,22 +1,22 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612260310';
-import { issuedShares, splitMismatch } from './twsplit.js?v=202612260310';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612260310';
-import { buildYrz, historySteps } from './yrz.js?v=202612260310';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612260310';
-import { loadProfile, profileHTML } from './profile.js?v=202612260310';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612260310';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612260310';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612260310';
-import { score } from './scoring.js?v=202612260310';
-import { annualHTML, quarterlyHTML, scoreHTML, checkHTML, checkFlagHTML } from './render.js?v=202612260310';
-import { runChecks, CHECKS } from './checks.js?v=202612260310';
-import { hindcastQuarters, hindcastAnnual, errSummary, estHint } from './backtest-est.js?v=202612260310';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612260310';
-import { renderThermo } from './thermo-view.js?v=202612260310';
-import { renderAlerts } from './alerts-view.js?v=202612260310';
-import { attachTwUnusual } from './twxbrl.js?v=202612260310';
-import { attachSuggest } from './suggest.js?v=202612260310';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612260310';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612271525';
+import { issuedShares, splitMismatch } from './twsplit.js?v=202612271525';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612271525';
+import { buildYrz, historySteps } from './yrz.js?v=202612271525';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612271525';
+import { loadProfile, profileHTML } from './profile.js?v=202612271525';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612271525';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612271525';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612271525';
+import { score } from './scoring.js?v=202612271525';
+import { annualHTML, quarterlyHTML, scoreHTML, checkHTML, checkFlagHTML } from './render.js?v=202612271525';
+import { runChecks, CHECKS } from './checks.js?v=202612271525';
+import { hindcastQuarters, hindcastAnnual, errSummary, estHint } from './backtest-est.js?v=202612271525';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612271525';
+import { renderThermo } from './thermo-view.js?v=202612271525';
+import { renderAlerts } from './alerts-view.js?v=202612271525';
+import { attachTwUnusual } from './twxbrl.js?v=202612271525';
+import { attachSuggest } from './suggest.js?v=202612271525';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612271525';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -93,6 +93,10 @@ async function run(input, force) {
   $('#status').textContent = `讀取 ${input} 的資料中…（約 5–15 秒）`;
   $('#status').className = 'status';
   if (view === 'vl') $('#out').innerHTML = '';
+  // 財報圖表：共用資料先畫，不等 FinMind；股價（第 4 張圖）查到後再補
+  const ask = { id: input.toUpperCase(), tw: isTW, err: null };
+  asked = ask;
+  if (view === 'fin') showFin();
   try {
     const mk = isTW ? 'TW' : 'US';
     const { d: stock, meta } = await cachedLoad(mk, input.toUpperCase(),
@@ -132,19 +136,23 @@ async function run(input, force) {
     console.error(e);
     $('#status').textContent = '錯誤：' + e.message;
     $('#status').className = 'status err';
+    ask.err = e.message;
+    if (view === 'fin' && asked === ask) showFin();
   }
 }
 
-// ===== 頁面：Value Line 報告（vl）／盈再表（yrz） =====
-let view = new URL(location).searchParams.get('view') === 'yrz' ? 'yrz' : (store('view') === 'yrz' ? 'yrz' : 'vl');
+// ===== 頁面：Value Line 報告（vl）／盈再表（yrz）／財報圖表（fin） =====
+let asked = null; // 最近一次查詢 { id, tw, err }，財報圖表用
+const VIEWS = ['vl', 'yrz', 'fin'];
+let view = [new URL(location).searchParams.get('view'), store('view')].find((v) => VIEWS.includes(v)) || 'vl';
 function setView(v) {
   view = v;
   store('view', v);
   document.querySelectorAll('.views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   document.querySelector('.subnav').hidden = v !== 'vl';
-  document.body.classList.toggle('view-yrz', v === 'yrz');
+  document.body.classList.toggle('view-yrz', v !== 'vl');
   const u = new URL(location);
-  if (v === 'yrz') u.searchParams.set('view', 'yrz'); else u.searchParams.delete('view');
+  if (v !== 'vl') u.searchParams.set('view', v); else u.searchParams.delete('view');
   history.replaceState(null, '', u);
 }
 
@@ -153,6 +161,7 @@ function show(tab) {
   tab = store('tab') || 'annual';
   document.querySelectorAll('.subnav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (view === 'yrz') { renderList(); return; }
+  if (view === 'fin') { showFin(); return; }
   if (!current) { $('#out').innerHTML = INTRO; document.title = '價值線報告・盈再表'; return; }
   const { stock, A, Q, QE, S, est, sc, chartA, chartQ, side } = current;
   document.title = `${stock.name} ${stock.ticker}｜價值線報告`;
@@ -165,6 +174,22 @@ function show(tab) {
   if (cs) cs.innerHTML = checkFlagHTML(current.chk);
   bindGoto();
   drawChart();
+}
+// 財報圖表：第一次點開才載入 fin-view.js。先後查兩檔時，只把同一檔的股價資料交給圖表
+async function showFin() {
+  const a = asked;
+  document.title = a ? `${a.id}｜財報圖表` : '財報圖表';
+  if (!a) { $('#out').innerHTML = '<div class="intro"><p>輸入台股代號，看月營收動能、本業與業外 EPS、毛利率與營益率、本益比區間、營運天數、現金流 6 張圖。僅支援台股（上市、上櫃）。</p></div>'; return; }
+  if (!a.tw) { $('#out').innerHTML = `<div class="intro"><p><b>${escH(a.id)}</b>：財報圖表僅支援台股。美股請看「Value Line 報告」或「盈再表」。</p></div>`; return; }
+  try {
+    const m = await import('./fin-view.js?v=202612271525');
+    if (view !== 'fin' || asked !== a) return;
+    const s = current && current.stock.market === 'TW' && current.stock.ticker === a.id ? current.stock : null;
+    m.renderFin($('#out'), a.id, s, a.err);
+  } catch (e) {
+    console.error(e);
+    if (view === 'fin') $('#out').innerHTML = '<div class="intro"><p>財報圖表載入失敗，請重新整理網頁。</p></div>';
+  }
 }
 // 資料檢查分頁：回頭驗證要重跑很多次推估，第一次點開才算
 function checkPage() {

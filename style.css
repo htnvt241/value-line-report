@@ -350,3 +350,25 @@ table.ck-t td.small { font-size: 12px; color: var(--muted); }
 tr.ck-next td, tr.ck-next th { background: var(--est); color: var(--est-ink); }
 .est-hint { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e0c48a; color: #9a3412; font-weight: 600; }
 .est-hint a { color: #9a3412; }
+
+/* ===== 財報圖表（js/fin-view.js） ===== */
+.fin-title { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; justify-content: space-between; }
+.fin-title h2 { margin: 0; font-size: 20px; } .fin-title .tk { color: var(--accent); }
+.fin-lamps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.fin-lamp { border: 1px solid var(--line); border-left: 5px solid #a3acb8; border-radius: 6px; padding: 7px 12px; display: flex; flex-direction: column; gap: 2px; }
+.fin-lamp small, .fin-lamp span { color: var(--muted); font-size: 12px; } .fin-lamp b { font-size: 16px; }
+.fin-lamp.good { border-left-color: #15803d; } .fin-lamp.warn { border-left-color: #dc2626; }
+.fin-stale { margin: 10px 0 0; color: #b45309; font-weight: 600; }
+.fin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.fin-card { min-width: 0; padding: 12px 16px; } .fin-card h3 { margin: 0 0 4px; font-size: 15px; color: var(--accent); }
+.fin-head { margin: 0 0 8px; line-height: 1.6; } .fin-chart { width: 100%; }
+.fin-foot { font-size: 12.5px; line-height: 1.65; color: var(--muted); margin-top: 6px; }
+.fin-foot .gold { color: #dc2626; font-weight: 600; } .fin-foot .death { color: #15803d; font-weight: 600; }
+.fin-table { margin-top: 6px; font-size: 12.5px; } .fin-table summary { cursor: pointer; color: var(--accent); }
+.fin-scroll { overflow-x: auto; max-height: 320px; } .fin-table table { border-collapse: collapse; width: 100%; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.fin-table th, .fin-table td { border-bottom: 1px solid var(--line); padding: 3px 8px; text-align: right; white-space: nowrap; }
+.fin-table th:first-child, .fin-table td:first-child { text-align: left; }
+.fin-src { font-size: 12.5px; }
+@media (max-width: 900px) { .fin-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .fin-lamps { grid-template-columns: minmax(0, 1fr); } }
+@media print { .fin-card { break-inside: avoid; } .fin-table { display: none; } }

@@ -1,5 +1,5 @@
 // 輸入框自動完成：台股（代號 / 中文名稱）、美股（代號 / 英文公司名）
-import { CONFIG } from './config.js?v=202612260310';
+import { CONFIG } from './config.js?v=202612271525';
 
 const EXCLUDE = /ETF|ETN|Index|指數|受益證券|存託憑證|大盤|所有證券/;
 const MAX = 15;
@@ -56,6 +56,9 @@ function loadUS() {
   }).catch(() => (usList = []));
   return usLoading;
 }
+
+// 台股名稱與產業（財報圖表用）；查不到回傳 null
+export const twInfo = (id) => loadTW().then((l) => l.find((s) => s.id === id) || null);
 
 // 依輸入內容找候選：先「開頭符合」，再「包含」
 async function search(q) {
