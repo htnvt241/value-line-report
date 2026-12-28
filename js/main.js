@@ -1,22 +1,23 @@
-import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612272346';
-import { issuedShares, splitMismatch } from './twsplit.js?v=202612272346';
-import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612272346';
-import { buildYrz, historySteps } from './yrz.js?v=202612272346';
-import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612272346';
-import { loadProfile, profileHTML } from './profile.js?v=202612272346';
-import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612272346';
-import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612272346';
-import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612272346';
-import { score } from './scoring.js?v=202612272346';
-import { annualHTML, quarterlyHTML, scoreHTML, checkHTML, checkFlagHTML } from './render.js?v=202612272346';
-import { runChecks, CHECKS } from './checks.js?v=202612272346';
-import { hindcastQuarters, hindcastAnnual, errSummary, estHint } from './backtest-est.js?v=202612272346';
-import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612272346';
-import { renderThermo } from './thermo-view.js?v=202612272346';
-import { renderAlerts } from './alerts-view.js?v=202612272346';
-import { attachTwUnusual } from './twxbrl.js?v=202612272346';
-import { attachSuggest } from './suggest.js?v=202612272346';
-import { loadGovernance, governanceHTML } from './governance.js?v=202612272346';
+import { initTheme } from './theme.js?v=202612280154';
+import { loadTW, probeTW, refreshTWPrice } from './data-tw.js?v=202612280154';
+import { issuedShares, splitMismatch } from './twsplit.js?v=202612280154';
+import { loadUS, probeUS, refreshUSPrice } from './data-us.js?v=202612280154';
+import { buildYrz, historySteps } from './yrz.js?v=202612280154';
+import { yrzCardHTML, yrzNotesHTML, yrzChart, attachYrzHover, restoreHTML } from './yrz-view.js?v=202612280154';
+import { loadProfile, profileHTML } from './profile.js?v=202612280154';
+import { idb, LIST, getList, addToList, removeFromList, CACHE_VER, cacheKey } from './store.js?v=202612280154';
+import { buildAnnual, buildQuarterly, summarize } from './metrics.js?v=202612280154';
+import { estimateQuarters, estimateAnnual } from './estimate.js?v=202612280154';
+import { score } from './scoring.js?v=202612280154';
+import { annualHTML, quarterlyHTML, scoreHTML, checkHTML, checkFlagHTML } from './render.js?v=202612280154';
+import { runChecks, CHECKS } from './checks.js?v=202612280154';
+import { hindcastQuarters, hindcastAnnual, errSummary, estHint } from './backtest-est.js?v=202612280154';
+import { annualSeries, quarterlySeries, chartFrame, chartPlot, sideHTML, scoreBoxHTML } from './chart.js?v=202612280154';
+import { renderThermo } from './thermo-view.js?v=202612280154';
+import { renderAlerts } from './alerts-view.js?v=202612280154';
+import { attachTwUnusual } from './twxbrl.js?v=202612280154';
+import { attachSuggest } from './suggest.js?v=202612280154';
+import { loadGovernance, governanceHTML } from './governance.js?v=202612280154';
 
 const $ = (s) => document.querySelector(s);
 const INTRO = document.querySelector('#out').innerHTML;
@@ -183,7 +184,7 @@ async function showFin() {
   if (!a) { $('#out').innerHTML = '<div class="intro"><p>輸入台股代號，看月營收動能、本業與業外 EPS、毛利率與營益率、本益比區間、營運天數、現金流 6 張圖。僅支援台股（上市、上櫃）。</p></div>'; return; }
   if (!a.tw) { $('#out').innerHTML = `<div class="intro"><p><b>${escH(a.id)}</b>：財報圖表僅支援台股。美股請看「Value Line 報告」或「盈再表」。</p></div>`; return; }
   try {
-    const m = await import('./fin-view.js?v=202612272346');
+    const m = await import('./fin-view.js?v=202612280154');
     if (view !== 'fin' || asked !== a) return;
     const s = current && current.stock.market === 'TW' && current.stock.ticker === a.id ? current.stock : null;
     m.renderFin($('#out'), a.id, s, a.err);
@@ -499,6 +500,7 @@ $('#form').addEventListener('submit', (e) => {
 document.querySelectorAll('.subnav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
 document.querySelectorAll('.views button').forEach((b) => b.addEventListener('click', () => { setView(b.dataset.view); show(); }));
 setView(view);
+initTheme($('#theme'));
 $('#print').addEventListener('click', () => window.print());
 $('#settings').addEventListener('click', () => {
   const t = prompt('FinMind token（選填，查台股次數不夠時才需要；留空＝不用）', store('finmindToken') || '');

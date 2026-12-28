@@ -1,7 +1,7 @@
 // 財報圖表：讀 tw-stock-data 的共用資料（月營收、單季財報）並計算。只算數字，不畫圖（畫圖在 fin-view.js）
 // 原則：null 不可當 0；資料不足就回傳 null，由畫面標「資料不足」。規格見 docs/財報圖表-規格.md
-import { isNum, quantile } from './util.js?v=202612272346';
-import { snapK } from './twsplit.js?v=202612272346';
+import { isNum, quantile } from './util.js?v=202612280154';
+import { snapK } from './twsplit.js?v=202612280154';
 
 export const FIN = {
   BASE: 'https://raw.githubusercontent.com/htnvt241/tw-stock-data/main/data/',
@@ -62,6 +62,7 @@ export function revSeries(M, count = FIN.MONTHS) {
       m, rev: M[m] ? M[m][0] : null, y3, y12,
       acc: isNum(y3) && isNum(y12) ? y3 > y12 : null,
       high: win.every(Boolean) ? win[0][0] > 0 && win[0][0] >= Math.max(...win.map((v) => v[0])) : null,
+      low: win.every(Boolean) ? win[0][0] <= Math.min(...win.map((v) => v[0])) && win[0][0] < Math.max(...win.map((v) => v[0])) : null,
     });
   }
   while (out.length && out[0].rev === null) out.shift();
@@ -122,12 +123,20 @@ export function epsSplit(Q, issued) {
 }
 
 // ===== (3) 營收、毛利率、營益率 =====
+// 近 8 季新高（H）／新低（L）：和「財報公告追蹤」同一規則——當季嚴格高於（低於）前 7 季，8 季齊全才判斷，新高另要 ≥ 0
+function ext8(at, key) {
+  const c = at(key);
+  if (!isNum(c)) return '';
+  let hi = c >= 0, lo = true;
+  for (let i = 1; i < 8; i++) { const p = at(qAdd(key, -i)); if (!isNum(p)) return ''; if (!(c > p)) hi = false; if (!(c < p)) lo = false; }
+  return hi ? 'H' : lo ? 'L' : '';
+}
 export function marginRows(Q) {
   const m = (k, f) => { const q = Q[k]; return q && isNum(q[f]) && q.rev > 0 ? q[f] / q.rev : null; };
   const d = (a, b) => (isNum(a) && isNum(b) ? a - b : null);
   return lastKeys(Q, FIN.QUARTERS).map((key) => {
     const p = qAdd(key, -4), gm = m(key, 'gp'), om = m(key, 'op'), rev = Q[key] ? Q[key].rev : null, r0 = Q[p] ? Q[p].rev : null;
-    return { key, rev, revYoY: isNum(rev) && r0 > 0 ? rev / r0 - 1 : null, gm, om, dgm: d(gm, m(p, 'gp')), dom: d(om, m(p, 'op')) };
+    return { key, rev, revYoY: isNum(rev) && r0 > 0 ? rev / r0 - 1 : null, gm, om, dgm: d(gm, m(p, 'gp')), dom: d(om, m(p, 'op')), xgm: ext8((k) => m(k, 'gp'), key), xom: ext8((k) => m(k, 'op'), key) };
   });
 }
 

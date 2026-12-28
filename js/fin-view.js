@@ -1,11 +1,17 @@
 // 「財報圖表」分頁的畫面：6 張圖（點到分頁才載入）。計算在 fin-data.js
-import { isNum } from './util.js?v=202612272346';
-import { issuedShares } from './twsplit.js?v=202612272346';
-import { twInfo } from './suggest.js?v=202612272346';
-import { FIN, loadFin, revSeries, epsSplit, marginRows, peBand, turnover, cashRows, staleNote } from './fin-data.js?v=202612272346';
+import { isNum } from './util.js?v=202612280154';
+import { issuedShares } from './twsplit.js?v=202612280154';
+import { isDark, onTheme } from './theme.js?v=202612280154';
+import { twInfo } from './suggest.js?v=202612280154';
+import { FIN, loadFin, revSeries, epsSplit, marginRows, peBand, turnover, cashRows, staleNote } from './fin-data.js?v=202612280154';
 
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
-const C = { blue: '#257de0', orange: '#f47230', aqua: '#00b894', yellow: '#f2a600', gray: '#a3acb8', ink: '#1d232a', good: '#15803d', bad: '#dc2626', grid: '#eceff3', muted: '#6b7280' };
+const THEMES = {
+  light: { blue: '#257de0', orange: '#f47230', aqua: '#00b894', yellow: '#f2a600', gray: '#a3acb8', ink: '#1d232a', good: '#15803d', bad: '#dc2626', grid: '#eceff3', muted: '#6b7280', card: '#fff', text: '#374151', axis: '#c3cad3', zero: '#6b7280', tip: '#fff', band: 'rgba(37,125,224,0.09)', gap: 'rgba(148,163,184,0.18)', river: ['#a9d2f5', '#c9ecec', '#fbf0b8', '#fbd3b0', '#f3aeb0'] },
+  dark: { blue: '#4a96f0', orange: '#f5854c', aqua: '#27bd9b', yellow: '#e0a92c', gray: '#6d7a89', ink: '#eef2f6', good: '#45b974', bad: '#f0625f', grid: '#29333d', muted: '#9aa6b5', card: '#1a212a', text: '#c4cdd8', axis: '#46525f', zero: '#8593a3', tip: '#1f2832', band: 'rgba(74,150,240,0.14)', gap: 'rgba(148,163,184,0.14)', river: ['#2a5580', '#246563', '#776a2c', '#81532f', '#833e45'] },
+};
+const C = { ...THEMES[isDark() ? 'dark' : 'light'] }; // 目前的顏色，切換日夜時整組換掉（river：河流圖由低到高）
+onTheme((d) => { Object.assign(C, THEMES[d ? 'dark' : 'light']); if (st && st.ready && st.el.isConnected && st.el.querySelector('.fin')) { drawAll(); charts.forEach((c) => c.getZr().flush()); } });
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const NA = '資料不足';
 const n = (v, d = 2) => (isNum(v) ? v.toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-(0(\.0+)?)$/, '$1') : NA);
@@ -133,21 +139,21 @@ function put(key, { head, brief = '', option, foot = '', table, height = 270, ct
     ${table ? `<details class="fin-table"><summary>看數字</summary><div class="fin-scroll"><table><thead><tr>${table.cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}`;
   if (!option) return;
   const c = window.echarts.init(body.querySelector('.fin-chart'));
-  if (WIDE.matches) option.legend = { ...option.legend, itemWidth: 12, itemHeight: 8, itemGap: 9, textStyle: { color: '#374151', fontSize: 11 } };
+  if (WIDE.matches) option.legend = { ...option.legend, itemWidth: 12, itemHeight: 8, itemGap: 9, textStyle: { color: C.text, fontSize: 11 } };
   c.fin = { names: option.legend.data, grids: [].concat(option.grid) };
   c.setOption({ animation: false, textStyle: { fontFamily: 'inherit' }, ...option });
   fit(c);
   charts.push(c);
   ro.observe(c.getDom());
 }
-const axisX = (data, x = {}) => ({ type: 'category', data, axisTick: { show: false }, axisLine: { lineStyle: { color: '#c3cad3' } }, axisLabel: { color: C.muted, hideOverlap: true, fontSize: 11 }, ...x });
+const axisX = (data, x = {}) => ({ type: 'category', data, axisTick: { show: false }, axisLine: { lineStyle: { color: C.axis } }, axisLabel: { color: C.muted, hideOverlap: true, fontSize: 11 }, ...x });
 const axisY = (f, x = {}) => ({ type: 'value', axisLabel: { color: C.muted, fontSize: 11, formatter: f }, splitLine: { lineStyle: { color: C.grid } }, splitNumber: 4, ...x });
 const line = (name, color, data, x = {}) => ({ name, type: 'line', data, showSymbol: false, symbolSize: 8, itemStyle: { color }, lineStyle: { width: 2, color, ...(x.dash ? { type: 'dashed' } : {}) }, connectNulls: false, ...x });
-const legend = (data) => ({ top: 0, left: 0, itemWidth: 16, itemHeight: 9, itemGap: 12, textStyle: { color: '#374151', fontSize: 12 }, data });
-const tipBox = (f) => ({ trigger: 'axis', confine: true, axisPointer: { type: 'line', lineStyle: { color: '#94a3b8' } }, textStyle: { fontSize: 12, color: C.ink }, formatter: (ps) => f(ps[0].dataIndex) });
+const legend = (data) => ({ top: 0, left: 0, itemWidth: 16, itemHeight: 9, itemGap: 12, textStyle: { color: C.text, fontSize: 12 }, data });
+const tipBox = (f) => ({ trigger: 'axis', confine: true, backgroundColor: C.tip, borderColor: C.axis, axisPointer: { type: 'line', lineStyle: { color: '#94a3b8' } }, textStyle: { fontSize: 12, color: C.ink }, formatter: (ps) => f(ps[0].dataIndex) });
 const li = (color, name, val) => `<br><span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${color}"></span>${name}：<b>${val}</b>`;
 const plain = (name, val) => `<br><span style="display:inline-block;width:16px"></span>${name}：${val}`;
-const zero = { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#6b7280', type: 'solid', width: 1 }, data: [{ yAxis: 0 }] };
+const zero = () => ({ silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: C.zero, type: 'solid', width: 1 }, data: [{ yAxis: 0 }] });
 const N = (v) => (isNum(v) ? v : null);
 
 // ===== 最上方：公司、資料時間、負債比、三個燈號 =====
@@ -170,7 +176,7 @@ function drawTop() {
       <div class="muted fin-asof">財報到 <b>${lq || NA}</b>｜月營收到 <b>${r ? ymT(r.m) : NA}</b>｜負債比 <b>${pct(debt)}</b></div></div>
     <div class="fin-lamps">
       ${lamp('營收動能', accText(r), r && r.acc && r.y3 >= 0 ? 'good' : '', r ? `近 3 月 ${spct(r.y3)}，近 12 月 ${spct(r.y12)}` : '')}
-      ${lamp('單月營收創 12 個月新高', !r || r.high === null ? NA : r.high ? '是' : '否', r && r.high ? 'good' : '', r ? `${ymT(r.m)} ${yi(r.rev)}` : '')}
+      ${lamp('單月營收（和近 12 個月比）', !r || r.high === null ? NA : r.high ? '創新高' : r.low ? '創新低' : '沒有創新高或新低', r && r.high ? 'good' : '', r ? `${ymT(r.m)} ${yi(r.rev)}` : '')}
       ${crossLamp}
     </div>${stale.length ? `<p class="fin-stale">⚠ ${esc(stale.join('；'))}</p>` : ''}`;
 }
@@ -179,25 +185,30 @@ function drawTop() {
 function drawRev() {
   const R = revSeries(st.M);
   if (!R.some((r) => isNum(r.y3))) { put('rev', { head: `${NA}：月營收不到可以比較的月數。` }); return; }
-  const last = R[R.length - 1], base = R.map((r) => [r.y3, r.y12].filter(isNum)), P = (v) => (isNum(v) ? +(v * 100).toFixed(2) : null);
+  const last = R[R.length - 1], P = (v) => (isNum(v) ? +(v * 100).toFixed(2) : null);
   const area = [];
   R.forEach((r, i) => { if (r.acc) { const a = area[area.length - 1]; if (a && a[1] === i - 1) a[1] = i; else area.push([i, i]); } });
   const labels = R.map((r) => ymT(r.m).slice(2));
+  const hl = (r) => (r.high ? C.bad : r.low ? C.good : C.gray), hlT = (r) => (r.high === null ? NA : r.high ? '創新高' : r.low ? '創新低' : '沒有創新高或新低');
   put('rev', {
-    head: `${ymT(last.m)}：近 3 月年增 <b>${spct(last.y3)}</b>，近 12 月 <b>${spct(last.y12)}</b> → <b>${accText(last)}</b>${last.high ? '，單月營收創 12 個月新高' : ''}`,
-    brief: `<b>${accText(last)}</b>（近 3 月 ${spct(last.y3)}、近 12 月 ${spct(last.y12)}）${last.high ? '・創新高' : ''}`,
+    head: `${ymT(last.m)}：近 3 月年增 <b>${spct(last.y3)}</b>，近 12 月 <b>${spct(last.y12)}</b> → <b>${accText(last)}</b>${last.high ? '，單月營收創 12 個月新高' : last.low ? '，單月營收創 12 個月新低' : ''}`,
+    brief: `<b>${accText(last)}</b>（近 3 月 ${spct(last.y3)}、近 12 月 ${spct(last.y12)}）${last.high ? '・<b>單月創新高</b>' : last.low ? '・<b>單月創新低</b>' : ''}`,
+    height: 350,
     option: {
-      legend: legend(['近 3 月年增率', '近 12 月年增率', '創 12 個月新高']), grid: { left: 46, right: 14, top: 34, bottom: 26 },
-      tooltip: tipBox((i) => { const r = R[i]; return `<b>${ymT(r.m)}</b>　${accText(r)}${li(C.blue, '近 3 月年增率', spct(r.y3))}${li(C.orange, '近 12 月年增率', spct(r.y12))}${plain('當月營收', yi(r.rev))}${plain('創 12 個月新高', r.high === null ? NA : r.high ? '是' : '否')}`; }),
-      xAxis: axisX(labels), yAxis: axisY((v) => v + '%'),
+      legend: legend(['近 3 月年增率', '近 12 月年增率', '月營收', '創 12 月新高', '創 12 月新低']), axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      grid: [{ left: 52, right: 14, top: 52, height: 170 }, { left: 52, right: 14, top: 240, height: 80 }],
+      tooltip: tipBox((i) => { const r = R[i]; return `<b>${ymT(r.m)}</b>　${accText(r)}${li(C.blue, '近 3 月年增率', spct(r.y3))}${li(C.orange, '近 12 月年增率', spct(r.y12))}${li(hl(r), '當月營收', yi(r.rev))}${plain('和近 12 個月比', hlT(r))}`; }),
+      xAxis: [axisX(labels, { boundaryGap: true, axisLabel: { show: false } }), axisX(labels, { gridIndex: 1 })],
+      yAxis: [axisY((v) => v + '%'), axisY((v) => +(v / 1e5).toFixed(2) + ' 億', { gridIndex: 1, splitNumber: 2 })],
       series: [
-        line('近 3 月年增率', C.blue, R.map((r) => P(r.y3)), { z: 4, markLine: zero, markArea: { silent: true, itemStyle: { color: 'rgba(37,125,224,0.09)' }, data: area.map(([a, b]) => [{ xAxis: a }, { xAxis: b }]) } }),
+        line('近 3 月年增率', C.blue, R.map((r) => P(r.y3)), { z: 4, markLine: zero(), markArea: { silent: true, itemStyle: { color: C.band }, data: area.map(([a, b]) => [{ xAxis: a }, { xAxis: b }]) } }),
         line('近 12 月年增率', C.orange, R.map((r) => P(r.y12))),
-        { name: '創 12 個月新高', type: 'scatter', symbol: 'diamond', symbolSize: 10, z: 5, itemStyle: { color: C.yellow, borderColor: '#fff', borderWidth: 1.5 }, data: R.map((r, i) => (r.high && base[i].length ? P(isNum(r.y3) ? r.y3 : r.y12) : null)) },
+        // 三組柱子疊在同一格，每個月只有其中一組有值，圖例才能各有顏色
+        ...[['月營收', C.gray, (r) => !r.high && !r.low], ['創 12 月新高', C.bad, (r) => r.high], ['創 12 月新低', C.good, (r) => r.low]].map(([name, color, ok]) => ({ name, type: 'bar', stack: 'm', xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 18, barCategoryGap: '28%', itemStyle: { color, borderRadius: [2, 2, 0, 0] }, data: R.map((r) => (ok(r) ? N(r.rev) : null)) })),
       ],
     },
-    foot: '淡藍底＝營收加速（近 3 月年增率高於近 12 月）。這是目前驗證過最有參考價值的指標，但差距是平均值，不是每檔都有效；股價也常已先反映。',
-    table: { cols: ['月份', '當月營收', '近 3 月年增', '近 12 月年增', '加速', '12 個月新高'], rows: [...R].reverse().map((r) => [ymT(r.m), yi(r.rev), spct(r.y3), spct(r.y12), r.acc === null ? NA : r.acc ? '是' : '否', r.high === null ? NA : r.high ? '是' : '否']) },
+    foot: '淡藍底＝營收加速（近 3 月年增率高於近 12 月）。這是目前驗證過最有參考價值的指標，但差距是平均值，不是每檔都有效；股價也常已先反映。<br>下方柱子是每月營收：紅柱＝創 12 個月新高、綠柱＝創 12 個月新低（都含當月）。新高驗證過有參考價值，新低沒有驗證過；農曆年所在的月份工作天少，營收容易偏低。',
+    table: { cols: ['月份', '當月營收', '近 3 月年增', '近 12 月年增', '加速', '和近 12 個月比'], rows: [...R].reverse().map((r) => [ymT(r.m), yi(r.rev), spct(r.y3), spct(r.y12), r.acc === null ? NA : r.acc ? '是' : '否', hlT(r)]) },
   });
 }
 
@@ -220,8 +231,8 @@ function drawEps() {
       tooltip: { ...tipBox((i) => { const r = rows[i]; return `<b>${r.key}</b>　EPS ${n(r.eps)} 元${ok(r) ? P.map(([f, t, c]) => (isNum(r[f]) ? li(c, t, sg(r[f])) : '')).join('') : `<br>${NA}，不拆分`}`; }), axisPointer: { type: 'shadow' } },
       xAxis: axisX(rows.map((r) => qT(r.key))), yAxis: axisY((v) => +v.toFixed(2)),
       series: [
-        ...P.map(([f, t, c], i) => ({ name: t, type: 'bar', stack: 'e', barMaxWidth: 24, itemStyle: { color: c, borderColor: '#fff', borderWidth: 1 }, data: rows.map((r) => N(r[f])), ...(i ? {} : { markLine: zero }) })),
-        { name: 'EPS', type: 'line', data: rows.map((r) => N(r.eps)), symbol: 'circle', symbolSize: 8, z: 6, itemStyle: { color: C.ink, borderColor: '#fff', borderWidth: 1.5 }, lineStyle: { width: 1.5, color: C.ink } },
+        ...P.map(([f, t, c], i) => ({ name: t, type: 'bar', stack: 'e', barMaxWidth: 24, itemStyle: { color: c, borderColor: C.card, borderWidth: 1 }, data: rows.map((r) => N(r[f])), ...(i ? {} : { markLine: zero() }) })),
+        { name: 'EPS', type: 'line', data: rows.map((r) => N(r.eps)), symbol: 'circle', symbolSize: 8, z: 6, itemStyle: { color: C.ink, borderColor: C.card, borderWidth: 1.5 }, lineStyle: { width: 1.5, color: C.ink } },
       ],
     },
     foot: `0 以上是賺、以下是扣掉的，黑點是財報公布的 EPS，各項加總等於 EPS。${mode === 'op' ? '' : '這家公司的財報沒有營業利益科目（多為金融業），不分本業、業外。'}「其他」是特別股股利、股數變動和四捨五入的差額。第 4 季由全年減前三季得出，是近似值。${k !== 1 ? `已換算成目前面額（${+(10 / k).toFixed(2)} 元）。` : ''}${adj !== 1 ? '這家公司計算 EPS 的股數和股本差距較大，每股金額依財報 EPS 反推股數。' : ''}`,
@@ -237,28 +248,31 @@ function drawMargin() {
   const ud = (v) => (isNum(v) ? `${+(v * 100).toFixed(1) > 0 ? '▲' : +(v * 100).toFixed(1) < 0 ? '▼' : ''}${n(Math.abs(v) * 100, 1)}` : NA);
   // 記號的方向表示和去年同期比：▲ 上升、▼ 下降
   const pts = (f, d) => R.map((r) => ({ value: P(r[f]), symbol: isNum(r[d]) ? 'triangle' : 'circle', symbolRotate: r[d] < 0 ? 180 : 0 }));
+  const XS = { H: ' <span class="gold">新高</span>', L: ' <span class="death">新低</span>', '': '' }, XT = { H: '・創 8 季新高', L: '・創 8 季新低', '': '' };
+  // 新高紅圈、新低綠圈：套在折點外面
+  const ring = (name, color, k) => ({ name, type: 'scatter', symbol: 'circle', symbolSize: 18, z: 6, silent: true, itemStyle: { color: 'transparent', borderColor: color, borderWidth: 2 }, data: R.flatMap((r, i) => [r.xgm === k ? [i, P(r.gm)] : null, r.xom === k ? [i, P(r.om)] : null].filter(Boolean)) });
   put('margin', {
     head: `${last.key}：毛利率 <b>${pct(last.gm)}</b>（比去年同期 ${pt(last.dgm)}）、營益率 <b>${pct(last.om)}</b>（${pt(last.dom)}）、營收年增 <b>${spct(last.revYoY)}</b>`,
     brief: `毛利率 ${pct(last.gm)}（${ud(last.dgm)}）、營益率 ${pct(last.om)}（${ud(last.dom)}）`,
     height: 330,
     option: {
-      legend: legend(['毛利率', '營益率', '單季營收']), axisPointer: { link: [{ xAxisIndex: 'all' }] },
-      tooltip: tipBox((i) => { const r = R[i]; return `<b>${r.key}</b>${li(C.blue, '毛利率', `${pct(r.gm)}（比去年同期 ${pt(r.dgm)}）`)}${li(C.orange, '營益率', `${pct(r.om)}（比去年同期 ${pt(r.dom)}）`)}${li(C.gray, '營收', `${yi(r.rev)}（年增 ${spct(r.revYoY)}）`)}`; }),
-      grid: [{ left: 52, right: 14, top: 34, height: 155 }, { left: 52, right: 14, top: 222, height: 78 }],
+      legend: legend(['毛利率', '營益率', '創 8 季新高', '創 8 季新低', '單季營收']), axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      tooltip: tipBox((i) => { const r = R[i]; return `<b>${r.key}</b>${li(C.blue, '毛利率', `${pct(r.gm)}（比去年同期 ${pt(r.dgm)}）${XT[r.xgm]}`)}${li(C.orange, '營益率', `${pct(r.om)}（比去年同期 ${pt(r.dom)}）${XT[r.xom]}`)}${li(C.gray, '營收', `${yi(r.rev)}（年增 ${spct(r.revYoY)}）`)}`; }),
+      grid: [{ left: 52, right: 14, top: 52, height: 150 }, { left: 52, right: 14, top: 228, height: 74 }],
       xAxis: [axisX(R.map((r) => qT(r.key)), { boundaryGap: true, axisLabel: { show: false } }), axisX(R.map((r) => qT(r.key)), { gridIndex: 1 })],
       yAxis: [axisY((v) => +v.toFixed(1) + '%', { scale: true, ...(low ? { min: cut * 100 } : {}) }), axisY((v) => +(v / 1e5).toFixed(2) + ' 億', { gridIndex: 1, splitNumber: 2 })],
       series: [
         line('毛利率', C.blue, pts('gm', 'dgm'), { showSymbol: true, symbolSize: 10 }), line('營益率', C.orange, pts('om', 'dom'), { showSymbol: true, symbolSize: 10 }),
+        ring('創 8 季新高', C.bad, 'H'), ring('創 8 季新低', C.good, 'L'),
         { name: '單季營收', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 24, itemStyle: { color: C.gray, borderRadius: [4, 4, 0, 0] }, data: R.map((r) => N(r.rev)) },
       ],
     },
-    foot: `▲＝比去年同期高、▼＝比去年同期低。驗證結果：看「比去年同期好多少」有參考價值，看「數字多高」沒有。${low ? '低於 −100% 的季超出圖外，請看數字表。' : ''}`,
-    table: { cols: ['季', '營收', '年增', '毛利率', '比去年同期', '營益率', '比去年同期'], rows: [...R].reverse().map((r) => [r.key, yi(r.rev), spct(r.revYoY), pct(r.gm), pt(r.dgm), pct(r.om), pt(r.dom)]) },
+    foot: `▲＝比去年同期高、▼＝比去年同期低。驗證結果：看「比去年同期好多少」有參考價值，看「數字多高」沒有。<br>紅圈＝創 8 季新高、綠圈＝創 8 季新低，規則和「財報公告追蹤」相同（當季要嚴格高於或低於前 7 季），這兩個記號沒有驗證過。下方放單季營收，是為了看利潤率變化時營收是增是減：毛利＝營收 × 毛利率。${low ? '低於 −100% 的季超出圖外，請看數字表。' : ''}`,
+    table: { cols: ['季', '營收', '年增', '毛利率', '比去年同期', '營益率', '比去年同期'], rows: [...R].reverse().map((r) => [r.key, yi(r.rev), spct(r.revYoY), pct(r.gm) + XS[r.xgm], pt(r.dgm), pct(r.om) + XS[r.xom], pt(r.dom)]) },
   });
 }
 
 // ===== (4) 股價與本益比河流圖 =====
-const RIVER = ['#a9d2f5', '#c9ecec', '#fbf0b8', '#fbd3b0', '#f3aeb0']; // 由低到高
 const PE_MODE = { time: '依時間', even: '等間距' };
 let peMode = 'time';
 try { if (localStorage.getItem('peMode') === 'even') peMode = 'even'; } catch {}
@@ -269,7 +283,7 @@ function drawPe() {
   const head = !mult ? `目前股價 ${n(last.close)}。本益比河流圖${NA}：過去 ${FIN.PE_YEARS} 年只有 ${cnt} 個月有獲利（至少要 ${FIN.PE_MIN} 個月）。`
     : !isNum(last.pe) ? `目前股價 ${n(last.close)}，近四季 EPS ${n(last.ttm)}，${isNum(last.ttm) ? '虧損，沒有本益比' : NA}。`
     : `目前本益比 <b>${n(last.pe, 1)}</b> 倍（股價 ${n(last.close)} ÷ 近四季 EPS ${n(last.ttm)}），過去 ${FIN.PE_YEARS} 年有 <b>${Math.round(rank * 100)}%</b> 的月份比現在低`;
-  const M = mult && mult[peMode], names = M ? RIVER.map((_, i) => `${n(M[i], 1)}～${n(M[i + 1], 1)} 倍`) : [];
+  const M = mult && mult[peMode], names = M ? C.river.map((_, i) => `${n(M[i], 1)}～${n(M[i + 1], 1)} 倍`) : [];
   const band = (f) => rows.map((r) => (r.ttm > 0 ? f * r.ttm : null));
   const area = (name, color, f) => ({ name, type: 'line', stack: 'river', data: band(f), showSymbol: false, connectNulls: false, lineStyle: { width: 0 }, itemStyle: { color: color || 'transparent' }, areaStyle: { color: color || 'transparent', opacity: 1 } });
   // 縱軸：完整顯示河流；早年獲利高、倍數又大時，最多到最高股價的 6 倍，避免股價線被壓平
@@ -286,15 +300,15 @@ function drawPe() {
     } : null,
     option: {
       legend: { ...legend([...names, '月均價']), icon: 'rect' }, grid: { left: 52, right: 14, top: 58, bottom: 26 },
-      tooltip: tipBox((i) => { const r = rows[i]; return `<b>${r.m.replace('-', '/')}</b>${li(C.ink, '月均價', n(r.avg))}${plain('近四季 EPS', `${n(r.ttm)}${r.k ? `（到 ${r.k}）` : ''}`)}${plain('本益比', isNum(r.pe) ? `<b>${n(r.pe, 1)} 倍</b>${M ? `，在 ${where(r)} 區` : ''}` : isNum(r.ttm) ? '虧損，沒有本益比' : NA)}${M && r.ttm > 0 ? RIVER.map((c, j) => li(c, names[j], `${n(M[j] * r.ttm)}～${n(M[j + 1] * r.ttm)}`)).reverse().join('') : ''}`; }),
+      tooltip: tipBox((i) => { const r = rows[i]; return `<b>${r.m.replace('-', '/')}</b>${li(C.ink, '月均價', n(r.avg))}${plain('近四季 EPS', `${n(r.ttm)}${r.k ? `（到 ${r.k}）` : ''}`)}${plain('本益比', isNum(r.pe) ? `<b>${n(r.pe, 1)} 倍</b>${M ? `，在 ${where(r)} 區` : ''}` : isNum(r.ttm) ? '虧損，沒有本益比' : NA)}${M && r.ttm > 0 ? C.river.map((c, j) => li(c, names[j], `${n(M[j] * r.ttm)}～${n(M[j + 1] * r.ttm)}`)).reverse().join('') : ''}`; }),
       xAxis: axisX(rows.map((r) => r.m), { boundaryGap: false, axisLabel: { color: C.muted, fontSize: 11, hideOverlap: true, formatter: (v) => v.slice(2).replace('-', '/') } }),
       yAxis: axisY((v) => v.toLocaleString(), { min: 0, max: yMax, axisLabel: { color: C.muted, fontSize: 11, showMaxLabel: false, formatter: (v) => v.toLocaleString() } }),
       series: [
-        ...(M ? [area('_', null, M[0]), ...RIVER.map((c, i) => area(names[i], c, M[i + 1] - M[i]))] : []),
+        ...(M ? [area('_', null, M[0]), ...C.river.map((c, i) => area(names[i], c, M[i + 1] - M[i]))] : []),
         line('月均價', C.ink, rows.map((r) => +r.avg.toFixed(2)), {
           z: 6, lineStyle: { width: 2.5, color: C.ink },
           // 虧損期間用灰底接起來，不用顏色硬連，避免畫出不存在的本益比
-          ...(M && gaps.length ? { markArea: { silent: true, itemStyle: { color: 'rgba(148,163,184,0.18)' }, label: { color: C.muted, fontSize: 11, position: 'insideTop' }, data: gaps.map(([a, b]) => [{ name: b - a >= 5 ? '近四季虧損\n沒有本益比' : '', xAxis: rows[Math.max(0, a - 1)].m }, { xAxis: rows[Math.min(rows.length - 1, b + 1)].m }]) } } : {}),
+          ...(M && gaps.length ? { markArea: { silent: true, itemStyle: { color: C.gap }, label: { color: C.muted, fontSize: 11, position: 'insideTop' }, data: gaps.map(([a, b]) => [{ name: b - a >= 5 ? '近四季虧損\n沒有本益比' : '', xAxis: rows[Math.max(0, a - 1)].m }, { xAxis: rows[Math.min(rows.length - 1, b + 1)].m }]) } } : {}),
         }),
       ],
     },
@@ -313,7 +327,7 @@ function drawDays() {
   const state = !isNum(last.g) ? `和去年同期比較：${NA}` : `比去年同期 <b>${last.g > 0 ? '多' : last.g < 0 ? '少' : '差'} ${n(Math.abs(last.g) * 100, 1)}%</b>（${last.g < 0 ? '周轉變快' : last.g > 0 ? '周轉變慢' : '相同'}）`;
   const mk = R.map((r, i) => (r.cross ? {
     coord: [i, r.now.t], symbol: 'triangle', symbolRotate: r.cross === 'gold' ? 0 : 180, symbolSize: r.strong ? 17 : 10, symbolOffset: [0, r.cross === 'gold' ? -12 : 12],
-    itemStyle: r.strong ? { color: r.cross === 'gold' ? C.bad : C.good, borderColor: '#fff', borderWidth: 1 } : { color: '#fff', borderColor: r.cross === 'gold' ? C.bad : C.good, borderWidth: 1.5 },
+    itemStyle: r.strong ? { color: r.cross === 'gold' ? C.bad : C.good, borderColor: C.card, borderWidth: 1 } : { color: C.card, borderColor: r.cross === 'gold' ? C.bad : C.good, borderWidth: 1.5 },
     label: { show: r.strong, position: r.cross === 'gold' ? 'top' : 'bottom', color: C.ink, fontSize: 11, fontWeight: 'bold', formatter: r.cross === 'gold' ? '轉差' : `好轉${r.acc ? '\n＋營收加速' : ''}` },
   } : null)).filter(Boolean);
   const d = (v) => (isNum(v) ? n(v, 1) + ' 天' : NA);
@@ -346,7 +360,7 @@ function drawCash() {
       legend: legend(['稅後淨利', '營業現金流', '自由現金流']), grid: { left: 62, right: 14, top: 34, bottom: 26 },
       tooltip: tipBox((i) => { const r = R[i]; return `<b>近四季（到 ${r.key}）</b>${li(C.blue, '稅後淨利', yi(r.ni))}${li(C.orange, '營業現金流', yi(r.cfo))}${li(C.aqua, '自由現金流', yi(r.fcf))}`; }),
       xAxis: axisX(R.map((r) => qT(r.key))), yAxis: axisY((v) => (+(v / 1e5).toFixed(2)).toLocaleString() + ' 億'),
-      series: [line('稅後淨利', C.blue, R.map((r) => N(r.ni)), { showSymbol: true, markLine: zero }), line('營業現金流', C.orange, R.map((r) => N(r.cfo)), { showSymbol: true }), line('自由現金流', C.aqua, R.map((r) => N(r.fcf)), { showSymbol: true })],
+      series: [line('稅後淨利', C.blue, R.map((r) => N(r.ni)), { showSymbol: true, markLine: zero() }), line('營業現金流', C.orange, R.map((r) => N(r.cfo)), { showSymbol: true }), line('自由現金流', C.aqua, R.map((r) => N(r.fcf)), { showSymbol: true })],
     },
     foot: `自由現金流＝營業現金流 − 購買廠房設備的支出。稅後淨利含非控制權益。${isFinance() ? '金融業的營業現金流包含存放款、投資的進出，和一般公司意義不同。' : ''}${R.some((r) => isNum(r.cfo) && !isNum(r.fcf)) ? '部分季的財報沒有列廠房設備支出，自由現金流標為資料不足，不當成 0。' : ''}`,
     table: { cols: ['近四季到', '稅後淨利', '營業現金流', '自由現金流'], rows: [...R].reverse().map((r) => [r.key, yi(r.ni), yi(r.cfo), yi(r.fcf)]) },

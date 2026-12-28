@@ -1,10 +1,13 @@
 // 大盤盈再表溫度計（盈再表頁「大盤溫度計」分頁）：讀 data/thermo-index.json，用 ECharts 畫加權指數＋溫度
-import { judge, latestRev, STATES } from './thermo-signal.js?v=202612272346';
+import { judge, latestRev, STATES } from './thermo-signal.js?v=202612280154';
+import { isDark, onTheme } from './theme.js?v=202612280154';
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let chart = null;
 // 線的顏色：圖例、線、訊息框名稱共用（「高於貴價」用桃紅，避免和橘色的溫度線混淆）
-const COL = { ix: '#334155', t: '#ea580c', b: '#16a34a', a: '#be185d', br: '#7c3aed', rd: '#0891b2' };
+const COLS = { light: { ix: '#334155', t: '#ea580c', b: '#16a34a', a: '#be185d', br: '#7c3aed', rd: '#0891b2', grid: '#eee', text: '#333', tip: '#fff' },
+  dark: { ix: '#d5dce5', t: '#f58549', b: '#45b974', a: '#ec6aa5', br: '#a98bf5', rd: '#39b3cf', grid: '#2b3540', text: '#c4cdd8', tip: '#1f2832' } };
+const COL = { ...COLS.light };
 const VCOL = { panic: '#16a34a', low: '#16a34a', cheap: '#eab308', hot: '#dc2626', mid: '#94a3b8' };
 // 重點標記：**…** 紅色粗體、==…== 黃底（文字來自 thermo-advice.json）
 const mark = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b class="hl-red">$1</b>').replace(/==(.+?)==/g, '<mark class="hl-y">$1</mark>');
@@ -58,7 +61,18 @@ function adviceHTML(a, x) {
   </details>`;
 }
 
+let shown = null;
+// 切換日夜：用新顏色重畫，保留目前的時間區段與等距／對數
+onTheme(async () => {
+  if (!shown || !chart || !shown.el.isConnected) return;
+  const z = chart.getOption().dataZoom[0], sc = shown.el.querySelector('[data-scale].on');
+  await renderThermo(shown.el, shown.onPick);
+  chart.dispatchAction({ type: 'dataZoom', start: z.start, end: z.end });
+  if (sc) { const b = shown.el.querySelector(`[data-scale="${sc.dataset.scale}"]`); if (b && !b.classList.contains('on')) b.click(); }
+});
 export async function renderThermo(el, onPick) {
+  shown = { el, onPick };
+  Object.assign(COL, isDark() ? COLS.dark : COLS.light);
   el.innerHTML = '<p class="muted pad">讀取大盤溫度計中…</p>';
   let d, adv = null, hist = [], sw = null;
   try {
@@ -103,32 +117,33 @@ export async function renderThermo(el, onPick) {
     </section>`;
   const box = el.querySelector('.thermo-chart');
   if (chart) chart.dispose();
-  chart = window.echarts.init(box);
+  const ax = { axisLabel: { color: '#9aa6b5' }, axisLine: { lineStyle: { color: '#46525f' } }, nameTextStyle: { color: '#9aa6b5' } };
+  chart = window.echarts.init(box, isDark() ? { categoryAxis: ax, valueAxis: ax, logAxis: ax } : null);
   const dates = W.map((w) => w.d);
   const startIdx = Math.max(0, W.findIndex((w) => w.d >= `${+last.d.slice(0, 4) - 3}${last.d.slice(4)}`));
   const apY = d.approxBefore ? `${d.approxBefore}-01-01` : null;
   // 加權指數縱軸：跟著目前顯示的時間區段，取區段內最高、最低點再各留 5% 空間（等距／對數可切換）
   function yAxisIx(type) {
     return {
-      type, scale: true, name: '加權指數', splitLine: { lineStyle: { color: '#eee' } }, logBase: 1.25, // 對數刻度每格約 ×1.25，避免只剩上下兩個刻度
+      type, scale: true, name: '加權指數', splitLine: { lineStyle: { color: COL.grid } }, logBase: 1.25, // 對數刻度每格約 ×1.25，避免只剩上下兩個刻度
       min: (v) => Math.floor(v.min * 0.95 / 100) * 100, max: (v) => Math.ceil(v.max * 1.05 / 100) * 100,
       axisLabel: { formatter: (v) => (type === 'log' ? Math.round(v / 100) * 100 : Math.round(v)).toLocaleString() },
     };
   }
   const noRev = !W.some((w) => w.rd != null);
   chart.setOption({
-    animation: false,
+    animation: false, ...(isDark() ? { textStyle: { color: COL.text } } : {}),
     graphic: noRev ? [{ type: 'text', left: 'center', top: 650, style: { text: '營收擴散指數資料累積中（每檔股票每週更新一次，約一週後補齊）', fill: '#94a3b8', fontSize: 13 } }] : [],
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     tooltip: {
-      trigger: 'axis', axisPointer: { type: 'cross' },
+      trigger: 'axis', axisPointer: { type: 'cross' }, ...(isDark() ? { backgroundColor: COL.tip, borderColor: '#46525f', textStyle: { color: COL.text } } : {}),
       formatter: (ps) => {
         const w = W[ps[0].dataIndex];
         // 名稱與數字用和線相同的顏色，前面加一小段線（溫度粗線、寬度虛線）
         const li = (c, name, val, st = '1.5px solid') => `<span style="display:inline-block;width:18px;border-top:${st} ${c};vertical-align:middle;margin-right:6px"></span><span style="color:${c};font-weight:600">${name}：${val}</span><br>`;
         // 當週判斷：和「今日判斷」同一套規則，用那一週的數字
         const j = judge(w);
-        const vd = `<div style="margin:4px 0;padding:4px 8px;border-left:4px solid ${j ? VCOL[j.key] : '#94a3b8'};background:#f8fafc;line-height:1.6">當週判斷：<b>${j ? `${j.icon} ${j.name}` : '資料不足，不判斷'}</b>${j && j.short.length ? `<br><span style="color:#b45309">⚠️ 留意：${j.short.join('、')}</span>` : ''}</div>`;
+        const vd = `<div style="margin:4px 0;padding:4px 8px;border-left:4px solid ${j ? VCOL[j.key] : '#94a3b8'};background:var(--s-f8fafc);line-height:1.6">當週判斷：<b>${j ? `${j.icon} ${j.name}` : '資料不足，不判斷'}</b>${j && j.short.length ? `<br><span style="color:var(--t-b45309)">⚠️ 留意：${j.short.join('、')}</span>` : ''}</div>`;
         const pad = '<span style="display:inline-block;width:24px"></span>';
         const mv = `${pad}VIX：${w.vx ?? '—'}<br>${pad}融資餘額（含 ETF）一年：${w.mg == null ? '—' : `${w.mg > 0 ? '+' : ''}${w.mg}%`}<br>`;
         const ixL = li(COL.ix, '加權指數', Math.round(w.ix).toLocaleString()), brL = li(COL.br, '站上 40 週線', `${w.br ?? '—'}%`, '2px dashed');
@@ -140,7 +155,7 @@ export async function renderThermo(el, onPick) {
           + `${pad}大盤預期年報酬：${w.er}%<br>${mv}${pad}納入 ${w.n} 檔（可算溫度 ${w.np} 檔）`;
       },
     },
-    legend: { top: 0, data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %', '站上40週線 %', '營收擴散 %'] },
+    legend: { top: 0, ...(isDark() ? { textStyle: { color: COL.text } } : {}), data: ['加權指數', '溫度', '低於淑價 %', '高於貴價 %', '站上40週線 %', '營收擴散 %'] },
     grid: [{ left: 60, right: 50, top: 30, height: 324 }, { left: 60, right: 50, top: 394, height: 179 }, { left: 60, right: 50, top: 608, height: 110 }],
     xAxis: [
       { type: 'category', data: dates, boundaryGap: false, axisLabel: { show: false } },
@@ -149,8 +164,8 @@ export async function renderThermo(el, onPick) {
     ],
     yAxis: [
       yAxisIx('value'),
-      { type: 'value', min: 0, max: 100, gridIndex: 1, name: '溫度／%', interval: 20, splitLine: { lineStyle: { color: '#eee' } } },
-      { type: 'value', min: 0, max: 100, gridIndex: 2, name: '營收擴散 %', interval: 25, splitLine: { lineStyle: { color: '#eee' } } },
+      { type: 'value', min: 0, max: 100, gridIndex: 1, name: '溫度／%', interval: 20, splitLine: { lineStyle: { color: COL.grid } } },
+      { type: 'value', min: 0, max: 100, gridIndex: 2, name: '營收擴散 %', interval: 25, splitLine: { lineStyle: { color: COL.grid } } },
     ],
     dataZoom: [
       { type: 'inside', xAxisIndex: [0, 1, 2], startValue: startIdx, filterMode: 'filter' },
@@ -165,7 +180,7 @@ export async function renderThermo(el, onPick) {
       { name: '低於淑價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.b ?? null), showSymbol: false, itemStyle: { color: COL.b }, lineStyle: { width: 1, color: COL.b } },
       { name: '高於貴價 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.a ?? null), showSymbol: false, itemStyle: { color: COL.a }, lineStyle: { width: 1, color: COL.a } },
       { name: '站上40週線 %', type: 'line', xAxisIndex: 1, yAxisIndex: 1, data: W.map((w) => w.br ?? null), showSymbol: false, itemStyle: { color: COL.br }, lineStyle: { width: 1.5, color: COL.br, type: 'dashed' },
-        markLine: { silent: true, symbol: 'none', lineStyle: { color: '#94a3b8', type: 'solid', width: 1 }, label: { color: '#64748b', fontSize: 11, position: 'insideEndTop', rotate: 0 }, data: [...(sw && W.some((w) => w.d === sw) ? [{ xAxis: sw, label: { formatter: '← 寬度為近似值', align: 'right', distance: [0, -14] } }] : []), ...(hist.length ? [{ xAxis: d.weeks[0].d, label: { formatter: '淑價、貴價從這裡開始 →', align: 'left', distance: [0, -14] } }] : [])] } },
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: '#94a3b8', type: 'solid', width: 1 }, label: { color: isDark() ? '#9aa6b5' : '#64748b', fontSize: 11, position: 'insideEndTop', rotate: 0 }, data: [...(sw && W.some((w) => w.d === sw) ? [{ xAxis: sw, label: { formatter: '← 寬度為近似值', align: 'right', distance: [0, -14] } }] : []), ...(hist.length ? [{ xAxis: d.weeks[0].d, label: { formatter: '淑價、貴價從這裡開始 →', align: 'left', distance: [0, -14] } }] : [])] } },
       {
         name: '營收擴散 %', type: 'line', xAxisIndex: 2, yAxisIndex: 2, data: W.map((w) => w.rd ?? null), showSymbol: false, itemStyle: { color: COL.rd }, lineStyle: { width: 1.5, color: COL.rd },
         markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#94a3b8', type: 'dashed' }, data: [{ yAxis: 50 }] },

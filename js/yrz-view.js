@@ -1,13 +1,13 @@
 // 盈再表頁面：畫面（股價圖＋盈再表＋還原股價／Profile）
-import { fmt, isNum, addDays } from './util.js?v=202612272346';
-import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612272346';
+import { fmt, isNum, addDays } from './util.js?v=202612280154';
+import { YRZ, totalReturn, yearlyTable } from './yrz.js?v=202612280154';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = (v) => (isNum(v) ? fmt.num(v, 0) : '—');
 const px = (v) => (isNum(v) ? fmt.num(v, v >= 1000 ? 0 : v >= 100 ? 1 : 2) : '—');
 // 百分比：負數用括號（跟原站一樣）
 const pc = (v) => (isNum(v) ? (v < 0 ? `(${fmt.num(-v * 100, 0)})` : fmt.num(v * 100, 0)) : '');
-const C = { base: '#3b5b7a', cheap: '#16a34a', pricey: '#dc2626', roe: '#f59e0b' };
+const C = { base: 'var(--m-3b5b7a)', cheap: 'var(--m-16a34a)', pricey: 'var(--m-dc2626)', roe: 'var(--m-f59e0b)' }; // 日夜兩套顏色在 style.css
 
 // ===== 一檔股票的卡片（盈再表清單裡的一張） =====
 // meta.text：資料取得狀態；key：清單裡的代號（例如 TW:2330）
@@ -196,7 +196,7 @@ export function yrzChart(stock, steps, W, H) {
   const ticks = niceTicks(lo, hi, 5);
   let g = ticks.map((t) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${ys(t)}" y2="${ys(t)}"/><text class="axis" x="${L - 4}" y="${ys(t) + 4}" text-anchor="end">${fmtTick(t)}</text>`).join('');
   const rt = niceTicks(rlo, rhi, 4);
-  g += rt.map((t) => `<text class="axis" x="${W - R + 4}" y="${yr(t) + 4}" fill="${C.roe}">${Math.round(t * 100)}%</text>`).join('');
+  g += rt.map((t) => `<text class="axis" x="${W - R + 4}" y="${yr(t) + 4}">${Math.round(t * 100)}%</text>`).join('');
   // 年份
   let prevY = '';
   pts.forEach((p, i) => { const yy = p.date.slice(0, 4); if (yy !== prevY) { if (prevY) g += `<line class="grid" x1="${xs(i)}" x2="${xs(i)}" y1="${T}" y2="${H - B}"/><text class="axis" x="${xs(i) + 3}" y="${H - 8}">${yy}</text>`; prevY = yy; } });

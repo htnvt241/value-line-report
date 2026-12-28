@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>價值線報告・盈再表</title>
-<link rel="stylesheet" href="style.css?v=202612272346">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('vlTheme') === 'dark' ? 'dark' : 'light'; } catch (e) {}</script>
+<link rel="stylesheet" href="style.css?v=202612280154">
 </head>
 <body>
 <header class="top no-print">
@@ -20,6 +21,7 @@
     <button type="button" data-view="fin">財報圖表</button>
   </nav>
   <div class="tools">
+    <button id="theme" type="button" class="theme" role="switch" title="切換日間／夜間"><span class="knob"></span><span class="lbl">日間</span></button>
     <button id="print" type="button" class="ghost">列印 / 存 PDF</button>
     <button id="settings" type="button" class="ghost">設定</button>
   </div>
@@ -40,6 +42,6 @@
     <p class="muted">台股資料來自 FinMind，美股資料來自 SEC EDGAR 與 Yahoo Finance。規則推估只是把近期數字往後外推，不是分析師預估。僅供研究參考，不構成投資建議。</p>
   </div>
 </main>
-<script type="module" src="js/main.js?v=202612272346"></script>
+<script type="module" src="js/main.js?v=202612280154"></script>
 </body>
 </html>
