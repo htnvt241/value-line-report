@@ -1,7 +1,7 @@
 // 財報圖表：讀 tw-stock-data 的共用資料（月營收、單季財報）並計算。只算數字，不畫圖（畫圖在 fin-view.js）
 // 原則：null 不可當 0；資料不足就回傳 null，由畫面標「資料不足」。規格見 docs/財報圖表-規格.md
-import { isNum, quantile } from './util.js?v=202612280154';
-import { snapK } from './twsplit.js?v=202612280154';
+import { isNum, quantile } from './util.js?v=202612280226';
+import { snapK } from './twsplit.js?v=202612280226';
 
 export const FIN = {
   BASE: 'https://raw.githubusercontent.com/htnvt241/tw-stock-data/main/data/',
@@ -45,10 +45,19 @@ export async function loadFin(id) {
 }
 
 // ===== (1) 月營收動能 =====
+// 1、2 月合併看（農曆年落在 1 月或 2 月，單月工作天差很多）：兩個月都公布後，各用兩個月的平均。
+// 只公布 1 月時先用原值。驗證見 README 2026-12-28：合併後「創新低」少掉很多假訊號，營收加速也略準。
+// asOf＝站在哪個月看，避免用到當時還沒公布的 2 月
+export function revAt(M, m, asOf) {
+  const v = M[m], mo = m.slice(4);
+  if (!v || (mo !== '01' && mo !== '02')) return v;
+  const a = M[m.slice(0, 4) + '01'], b = M[m.slice(0, 4) + '02'];
+  return a && b && m.slice(0, 4) + '02' <= asOf ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : v;
+}
 // 近 n 月年增率＝最近 n 個月合計 ÷ 去年同期合計 − 1；中間缺月就是 null
 export function revYoY(M, ym, n) {
   let a = 0, b = 0;
-  for (let i = 0; i < n; i++) { const v = M[mAdd(ym, -i)]; if (!v) return null; a += v[0]; b += v[1]; }
+  for (let i = 0; i < n; i++) { const v = revAt(M, mAdd(ym, -i), ym); if (!v) return null; a += v[0]; b += v[1]; }
   return b > 0 ? a / b - 1 : null;
 }
 export function revSeries(M, count = FIN.MONTHS) {
@@ -57,12 +66,15 @@ export function revSeries(M, count = FIN.MONTHS) {
   const out = [];
   for (let i = count - 1; i >= 0; i--) {
     const m = mAdd(last, -i), y3 = revYoY(M, m, 3), y12 = revYoY(M, m, 12);
-    const win = Array.from({ length: 12 }, (_, j) => M[mAdd(m, -j)]);
+    // 1 月的新高／新低等 2 月公布後一起判斷（兩個月結果相同）；2 月還沒公布就不判斷
+    const jan = m.slice(4) === '01', at = jan ? mAdd(m, 1) : m, wait = jan && !!M[m] && !M[at];
+    const win = Array.from({ length: 12 }, (_, j) => revAt(M, mAdd(at, -j), at)), ok = !wait && win.every(Boolean), v = ok ? win.map((x) => x[0]) : null;
+    const show = revAt(M, m, at);
     out.push({
-      m, rev: M[m] ? M[m][0] : null, y3, y12,
+      m, rev: M[m] ? M[m][0] : null, show: show ? show[0] : null, merged: !!show && show !== M[m], wait, y3, y12,
       acc: isNum(y3) && isNum(y12) ? y3 > y12 : null,
-      high: win.every(Boolean) ? win[0][0] > 0 && win[0][0] >= Math.max(...win.map((v) => v[0])) : null,
-      low: win.every(Boolean) ? win[0][0] <= Math.min(...win.map((v) => v[0])) && win[0][0] < Math.max(...win.map((v) => v[0])) : null,
+      high: ok ? v[0] > 0 && v[0] >= Math.max(...v) : null,
+      low: ok ? v[0] <= Math.min(...v) && v[0] < Math.max(...v) : null,
     });
   }
   while (out.length && out[0].rev === null) out.shift();

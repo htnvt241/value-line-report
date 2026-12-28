@@ -1,5 +1,5 @@
 // 輸入框自動完成：台股（代號 / 中文名稱）、美股（代號 / 英文公司名）
-import { CONFIG } from './config.js?v=202612280154';
+import { CONFIG } from './config.js?v=202612280226';
 
 const EXCLUDE = /ETF|ETN|Index|指數|受益證券|存託憑證|大盤|所有證券/;
 const MAX = 15;
@@ -100,7 +100,7 @@ export function attachSuggest(input, onPick) {
   input.setAttribute('autocomplete', 'off');
   let items = [], active = -1, seq = 0, composing = false;
 
-  const close = () => { box.hidden = true; active = -1; };
+  const close = () => { seq++; box.hidden = true; active = -1; }; // seq++：還在路上的搜尋結果作廢，避免查詢後又彈出來
   const render = () => {
     if (!items.length) { close(); return; }
     box.innerHTML = items.map((s, i) => `<div class="sg-item${i === active ? ' on' : ''}" data-i="${i}">
