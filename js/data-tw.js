@@ -1,7 +1,7 @@
 // 台股資料：直接從 FinMind 抓（FinMind 允許瀏覽器直接呼叫，不需要 Worker）
-import { CONFIG } from './config.js?v=202612280226';
-import { isNum, sum, addDays } from './util.js?v=202612280226';
-import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612280226';
+import { CONFIG } from './config.js?v=202612280356';
+import { isNum, sum, addDays } from './util.js?v=202612280356';
+import { issuedShares, detectSplit, adjustQuarters, splitFactor } from './twsplit.js?v=202612280356';
 
 export async function fm(dataset, id, start, token) {
   const u = new URL(CONFIG.FINMIND_URL);

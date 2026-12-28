@@ -1,10 +1,11 @@
 // 財報圖表：讀 tw-stock-data 的共用資料（月營收、單季財報）並計算。只算數字，不畫圖（畫圖在 fin-view.js）
 // 原則：null 不可當 0；資料不足就回傳 null，由畫面標「資料不足」。規格見 docs/財報圖表-規格.md
-import { isNum, quantile } from './util.js?v=202612280226';
-import { snapK } from './twsplit.js?v=202612280226';
+import { isNum, quantile } from './util.js?v=202612280356';
+import { snapK } from './twsplit.js?v=202612280356';
 
 export const FIN = {
   BASE: 'https://raw.githubusercontent.com/htnvt241/tw-stock-data/main/data/',
+  LIVE: 'https://raw.githubusercontent.com/htnvt241/tw-earnings/main/data/earnings.json', // 即時財報公告（年初累計）
   QUARTERS: 12, MONTHS: 36,
   DAYS_Q: 91,          // 一季以 91 天計：和 XQ 完全相同（台泥 2026Q3 售貨 58.8、收帳 73.7 天）；用 365÷4 會多 0.3%
   STRONG: 0.03,        // 交叉的明顯記號：前後兩季差距都 ≥ 3%（和 README 2026-12-27 的驗證定義相同）
@@ -42,6 +43,35 @@ export async function loadFin(id) {
   const [f, r] = await Promise.all([getJSON(`financials/co/${id}.json`), getJSON(`revenue/co/${id}.json`)]);
   if (!f && !r) throw new Error(`共用資料裡沒有 ${id}。財報圖表只有上市、上櫃公司，ETF、興櫃沒有資料`);
   return { Q: f ? parseFin(f) : {}, M: r ? parseRev(r) : {} };
+}
+
+// ===== 即時公告：正式財報還沒進共用資料前，先用公告的累計數減前幾季，得到最新單季 =====
+// 只算營收、毛利、營業利益（給第 3 張圖）。EPS 不能這樣相減（增減資時股數不同），驗證只有 89% 相同，不採用。見 README 2026-12-28
+export function liveQuarter(Q, records, id) {
+  const last = Object.keys(Q).sort().pop();
+  if (!last) return null;
+  const key = qAdd(last, 1), y = +key.slice(0, 4), m = +key[5];
+  const r = records.find((x) => x.code === id && x.year === y && x.quarter === m);
+  if (!r) return null;
+  const one = (f) => {
+    let v = r[f];
+    if (!isNum(v)) return null;
+    for (let i = 1; i < m; i++) { const p = Q[`${y}Q${i}`]; if (!p || !isNum(p[f])) return null; v -= p[f]; }
+    return v;
+  };
+  const q = { rev: one('rev'), gp: one('gp'), op: one('op') };
+  return q.rev > 0 && (isNum(q.gp) || isNum(q.op)) ? { key, at: r.announced || null, q } : null;
+}
+// 下一季已經結束才需要去看有沒有即時公告；讀不到就當作沒有，不影響其他圖
+export async function loadLive(Q, id, today) {
+  const last = Object.keys(Q).sort().pop();
+  if (!last) return null;
+  const next = qAdd(last, 1), end = `${next.slice(0, 4)}-${['03-31', '06-30', '09-30', '12-31'][+next[5] - 1]}`;
+  if (today <= end) return null;
+  try {
+    const r = await fetch(FIN.LIVE);
+    return r.ok ? liveQuarter(Q, (await r.json()).records, id) : null;
+  } catch { return null; }
 }
 
 // ===== (1) 月營收動能 =====

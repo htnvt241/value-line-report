@@ -1,9 +1,9 @@
 // 「財報圖表」分頁的畫面：6 張圖（點到分頁才載入）。計算在 fin-data.js
-import { isNum } from './util.js?v=202612280226';
-import { issuedShares } from './twsplit.js?v=202612280226';
-import { isDark, onTheme } from './theme.js?v=202612280226';
-import { twInfo } from './suggest.js?v=202612280226';
-import { FIN, loadFin, revSeries, epsSplit, marginRows, peBand, turnover, cashRows, staleNote } from './fin-data.js?v=202612280226';
+import { isNum } from './util.js?v=202612280356';
+import { issuedShares } from './twsplit.js?v=202612280356';
+import { isDark, onTheme } from './theme.js?v=202612280356';
+import { twInfo } from './suggest.js?v=202612280356';
+import { FIN, loadFin, revSeries, epsSplit, marginRows, peBand, turnover, loadLive, cashRows, staleNote } from './fin-data.js?v=202612280356';
 
 const ECHARTS = 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js';
 // 全頁統一：暖色（紅 up、橘 orange）＝偏好，冷色（綠 dn、藍 blue）＝偏壞；其他線條的顏色只用來區分
@@ -50,15 +50,22 @@ function fit(c) {
   const bar = c.getDom().closest('.fin-card').querySelector('.fin-bar'), br = bar.querySelector('.fin-brief');
   bar.classList.remove('wrap');
   if (br.scrollWidth > br.clientWidth + 1) { bar.classList.add('wrap'); c.resize(); }
-  const w = c.getWidth(), h = c.getHeight(), { names, grids } = c.fin;
-  pen.font = '11px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+  const w = c.getWidth(), h = c.getHeight(), { names, grids } = c.fin, big = !!c.getDom().closest('.zoom'), fs = big ? 14 : 11;
+  if (big !== !!c.fin.big) { // 放大時字也放大
+    c.fin.big = big;
+    const ax = (k) => [].concat(c.getOption()[k]).map(() => ({ axisLabel: { fontSize: fs } }));
+    c.setOption({ legend: { textStyle: { fontSize: fs } }, xAxis: ax('xAxis'), yAxis: ax('yAxis') });
+  }
+  const wide = big ? 16 : 0; // 座標軸文字變大，左邊多留一點
+  pen.font = `${fs}px ${getComputedStyle(document.body).fontFamily}`;
   let rows = 1, x = 0;
   for (const t of names) { const len = 12 + 5 + pen.measureText(t).width + 9; if (x && x + len > w) { rows++; x = 0; } x += len; }
-  const top = rows * 17 + 9, bottom = 20;
-  if (grids.length === 1) c.setOption({ grid: { ...grids[0], top, bottom } });
+  const top = rows * (big ? 21 : 17) + 9, bottom = big ? 26 : 20, G = (g) => ({ ...g, left: g.left + wide, right: g.right + wide });
+  c.fin.top = top - 6;
+  if (grids.length === 1) c.setOption({ grid: { ...G(grids[0]), top, bottom } });
   else { // 上下兩張：上面 65%、下面 35%
     const room = Math.max(40, h - top - bottom - 14), a = Math.round(room * 0.65);
-    c.setOption({ grid: [{ ...grids[0], top, height: a }, { ...grids[1], top: top + a + 14, height: room - a }] });
+    c.setOption({ grid: [{ ...G(grids[0]), top, height: a }, { ...G(grids[1]), top: top + a + 14, height: room - a }] });
   }
 }
 
@@ -93,16 +100,30 @@ export async function renderFin(el, id, stock, err) {
     <p class="muted fin-src">${SRC}</p></div>`;
   el.querySelector('.fin-grid').addEventListener('click', onCard);
   drawAll();
+  // 即時公告另外讀，不擋其他圖；有新的一季才重畫上方與第 3 張
+  const live = await loadLive(s.Q, id, todayTW());
+  if (live && my === gen && st === s && el.querySelector('.fin')) { s.live = live; drawTop(); drawMargin(); }
 }
 const SRC = '資料來源：公開資訊觀測站（共用資料 tw-stock-data）；第 (4) 張的股價與 EPS 來自 FinMind。季報為單季數字。圖表只整理已公布的數字，僅供研究參考，不構成投資建議。';
 function drawAll() { drawTop(); drawRev(); drawEps(); drawMargin(); drawPe(); drawDays(); drawCash(); }
 // 電腦版的「說明」「數字」按鈕：蓋在圖上顯示，再按一次、按 ✕ 或 Esc 關閉
 const closePop = () => document.querySelectorAll('.fin-pop').forEach((x) => { x.closest('.fin-card').querySelectorAll('[data-pop]').forEach((b) => b.classList.remove('on')); x.remove(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+// 點圖放大（電腦版）：放大的卡片占滿 6 張圖的位置；再點一次或按 Esc 縮回。點圖例（開關線條）不算
+const isZoom = () => !!document.querySelector('.fin-card.zoom');
+function zoom(card) {
+  const on = card && !card.classList.contains('zoom');
+  document.querySelectorAll('.fin-card.zoom').forEach((c) => c.classList.remove('zoom'));
+  if (on) card.classList.add('zoom');
+  document.querySelectorAll('.fin-grid').forEach((g) => g.classList.toggle('zoomed', !!on));
+  document.querySelectorAll('[data-zoom]').forEach((b) => { const z = !!b.closest('.fin-card.zoom'); b.textContent = z ? '縮回' : '⤢'; });
+}
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (document.querySelector('.fin-pop')) closePop(); else if (isZoom()) zoom(null); });
 function onCard(e) {
   const m = e.target.closest('[data-pemode]');
   if (m) { peMode = m.dataset.pemode; try { localStorage.setItem('peMode', peMode); } catch {} drawPe(); return; }
   if (e.target.closest('[data-close]')) { closePop(); return; }
+  const dom = e.target.closest('.fin-chart'), hit = dom && charts.find((c) => c.getDom() === dom);
+  if (e.target.closest('[data-zoom]') || (WIDE.matches && hit && e.clientY - dom.getBoundingClientRect().top > (hit.fin.top || 0))) { closePop(); zoom(e.target.closest('.fin-card')); return; }
   const b = e.target.closest('[data-pop]');
   if (!b) return;
   const was = b.classList.contains('on'), card = b.closest('.fin-card'), body = card.querySelector('.fin-body');
@@ -135,14 +156,14 @@ function put(key, { head, brief = '', option, foot = '', table, height = 270, ct
   charts = charts.filter((c) => { if (body.contains(c.getDom())) { ro.unobserve(c.getDom()); c.dispose(); return false; } return true; });
   const text = brief.replace(/<[^>]+>/g, '');
   card.querySelector('.fin-brief').innerHTML = brief; card.querySelector('.fin-brief').title = text;
-  card.querySelector('.fin-btns').innerHTML = option ? `${ctl ? ctl.wide : ''}<button type="button" data-pop="note">說明</button>${table ? '<button type="button" data-pop="table">數字</button>' : ''}` : '';
+  card.querySelector('.fin-btns').innerHTML = option ? `${ctl ? ctl.wide : ''}<button type="button" data-pop="note">說明</button>${table ? '<button type="button" data-pop="table">數字</button>' : ''}<button type="button" data-zoom aria-label="放大或縮回" title="放大／縮回（直接點圖也可以）">${card.classList.contains('zoom') ? '縮回' : '⤢'}</button>` : '';
   body.innerHTML = `<p class="fin-head${option ? '' : ' only'}">${head}</p>${option ? `<div class="fin-chart" style="height:${height}px" role="img" aria-label="${esc(head.replace(/<[^>]+>/g, ''))}"></div>` : ''}${ctl ? ctl.phone : ''}${foot ? `<div class="fin-foot">${foot}</div>` : ''}
     ${table ? `<details class="fin-table"><summary>看數字</summary><div class="fin-scroll"><table><thead><tr>${table.cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}`;
   if (!option) return;
   const c = window.echarts.init(body.querySelector('.fin-chart'));
   if (WIDE.matches) option.legend = { ...option.legend, itemWidth: 12, itemHeight: 8, itemGap: 9, textStyle: { color: C.text, fontSize: 11 } };
   c.fin = { names: option.legend.data, grids: [].concat(option.grid) };
-  c.setOption({ animation: false, textStyle: { fontFamily: 'inherit' }, ...option });
+  c.setOption({ animation: false, textStyle: { fontFamily: getComputedStyle(document.body).fontFamily }, ...option });
   fit(c);
   charts.push(c);
   ro.observe(c.getDom());
@@ -177,7 +198,7 @@ function drawTop() {
     : x ? lamp('最近一次營運天數交叉', CROSS[x.cross], x.cross === 'gold' ? 'dn' : x.acc ? 'up' : '', `${x.key}｜${x.cross === 'death' ? `當時營收${x.acc === null ? '是否加速：資料不足' : x.acc ? '也加速，較強' : '沒有加速，偏弱'}` : `差距 ${spct(x.g)}`}${x.strong || Math.abs(x.g) < FIN.STRONG ? '' : `｜前一季僅 ${spct(x.g0)}`}`)
     : lamp('營運天數交叉', `近 ${t.rows.length} 季沒有`, '', '');
   st.el.querySelector('.fin-top').innerHTML = `<div class="fin-title"><h2><span class="tk">${esc(id)}</span> ${esc(name)} <small class="muted">${esc(industry())}</small></h2>
-      <div class="muted fin-asof">財報到 <b>${lq || NA}</b>｜月營收到 <b>${r ? ymT(r.m) : NA}</b>｜負債比 <b>${pct(debt)}</b></div></div>
+      <div class="muted fin-asof">財報到 <b>${lq || NA}</b>${st.live ? `（即時毛利率到 <b>${st.live.key}</b>）` : ''}｜月營收到 <b>${r ? ymT(r.m) : NA}</b>｜負債比 <b>${pct(debt)}</b></div></div>
     <div class="fin-lamps">
       ${lamp('營收動能', accText(r), accTone(r), r ? `近 3 月 ${spct(r.y3)}，近 12 月 ${spct(r.y12)}` : '')}
       ${lamp('單月營收（和近 12 個月比）', !r ? NA : hlText(r), r && r.high ? 'up' : r && r.low ? 'dn' : '', r ? `${r.merged ? `${r.m.slice(0, 4)}/01～02 平均 ${yi(r.show)}` : `${ymT(r.m)} ${yi(r.rev)}`}` : '')}
@@ -247,7 +268,7 @@ function drawEps() {
 
 // ===== (3) 營收、毛利率、營益率 =====
 function drawMargin() {
-  const R = marginRows(st.Q), last = R[R.length - 1];
+  const lv = st.live, R = marginRows(lv ? { ...st.Q, [lv.key]: lv.q } : st.Q), last = R[R.length - 1], isLive = (r) => !!lv && r.key === lv.key;
   if (!R.some((r) => isNum(r.gm) || isNum(r.om))) { put('margin', { head: '不適用：財報沒有營收、毛利科目（多為金融業）。' }); return; }
   const cut = -1, low = R.some((r) => r.gm < cut || r.om < cut), P = (v) => (isNum(v) ? +(v * 100).toFixed(2) : null);
   const ud = (v) => (isNum(v) ? tone(+(v * 100).toFixed(1) > 0 ? 'up' : +(v * 100).toFixed(1) < 0 ? 'dn' : '', `${+(v * 100).toFixed(1) > 0 ? '▲' : +(v * 100).toFixed(1) < 0 ? '▼' : ''}${n(Math.abs(v) * 100, 1)}`) : NA);
@@ -257,23 +278,23 @@ function drawMargin() {
   // 新高紅圈、新低綠圈：套在折點外面
   const ring = (name, color, k) => ({ name, type: 'scatter', symbol: 'circle', symbolSize: 18, z: 6, silent: true, itemStyle: { color: 'transparent', borderColor: color, borderWidth: 2 }, data: R.flatMap((r, i) => [r.xgm === k ? [i, P(r.gm)] : null, r.xom === k ? [i, P(r.om)] : null].filter(Boolean)) });
   put('margin', {
-    head: `${last.key}：毛利率 <b>${pct(last.gm)}</b>（比去年同期 ${pt(last.dgm)}）、營益率 <b>${pct(last.om)}</b>（${pt(last.dom)}）、營收年增 <b>${spct(last.revYoY)}</b>`,
-    brief: `毛利率 ${pct(last.gm)}（${ud(last.dgm)}）、營益率 ${pct(last.om)}（${ud(last.dom)}）`,
+    head: `${last.key}${lv ? '（即時公告）' : ''}：毛利率 <b>${pct(last.gm)}</b>（比去年同期 ${pt(last.dgm)}）、營益率 <b>${pct(last.om)}</b>（${pt(last.dom)}）、營收年增 <b>${spct(last.revYoY)}</b>`,
+    brief: `${lv ? `<b>${qT(lv.key)} 即時</b> ` : ''}毛利率 ${pct(last.gm)}（${ud(last.dgm)}）、營益率 ${pct(last.om)}（${ud(last.dom)}）`,
     height: 330,
     option: {
       legend: legend(['毛利率', '營益率', '創 8 季新高', '創 8 季新低', '單季營收']), axisPointer: { link: [{ xAxisIndex: 'all' }] },
-      tooltip: tipBox((i) => { const r = R[i]; return `<b>${r.key}</b>${li(C.blue, '毛利率', `${pct(r.gm)}（比去年同期 ${pt(r.dgm)}）${XT[r.xgm]}`)}${li(C.orange, '營益率', `${pct(r.om)}（比去年同期 ${pt(r.dom)}）${XT[r.xom]}`)}${li(C.gray, '營收', `${yi(r.rev)}（年增 ${spct(r.revYoY)}）`)}`; }),
+      tooltip: tipBox((i) => { const r = R[i]; return `<b>${r.key}</b>${isLive(r) ? '　即時公告' : ''}${li(C.blue, '毛利率', `${pct(r.gm)}（比去年同期 ${pt(r.dgm)}）${XT[r.xgm]}`)}${li(C.orange, '營益率', `${pct(r.om)}（比去年同期 ${pt(r.dom)}）${XT[r.xom]}`)}${li(C.gray, '營收', `${yi(r.rev)}（年增 ${spct(r.revYoY)}）`)}`; }),
       grid: [{ left: 52, right: 14, top: 52, height: 150 }, { left: 52, right: 14, top: 228, height: 74 }],
-      xAxis: [axisX(R.map((r) => qT(r.key)), { boundaryGap: true, axisLabel: { show: false } }), axisX(R.map((r) => qT(r.key)), { gridIndex: 1 })],
+      xAxis: [axisX(R.map((r) => qT(r.key)), { boundaryGap: true, axisLabel: { show: false } }), axisX(R.map((r) => qT(r.key) + (isLive(r) ? '*' : '')), { gridIndex: 1 })],
       yAxis: [axisY((v) => +v.toFixed(1) + '%', { scale: true, ...(low ? { min: cut * 100 } : {}) }), axisY((v) => +(v / 1e5).toFixed(2) + ' 億', { gridIndex: 1, splitNumber: 2 })],
       series: [
         line('毛利率', C.blue, pts('gm', 'dgm'), { showSymbol: true, symbolSize: 10 }), line('營益率', C.orange, pts('om', 'dom'), { showSymbol: true, symbolSize: 10 }),
         ring('創 8 季新高', C.up, 'H'), ring('創 8 季新低', C.dn, 'L'),
-        { name: '單季營收', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 24, itemStyle: { color: C.gray, borderRadius: [4, 4, 0, 0] }, data: R.map((r) => N(r.rev)) },
+        { name: '單季營收', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barMaxWidth: 24, itemStyle: { color: C.gray, borderRadius: [4, 4, 0, 0] }, data: R.map((r) => (isLive(r) ? { value: N(r.rev), itemStyle: { color: C.card, borderColor: C.gray, borderWidth: 1.5, borderType: 'dashed' } } : N(r.rev))) },
       ],
     },
-    foot: `▲＝比去年同期高、▼＝比去年同期低。驗證結果：看「比去年同期好多少」有參考價值，看「數字多高」沒有。<br>紅圈＝創 8 季新高、綠圈＝創 8 季新低，規則和「財報公告追蹤」相同（當季要嚴格高於或低於前 7 季）。兩個記號都驗證過有參考價值，但差距是平均值，不是每檔都有效，而且創新高的公司股價常已先漲一段。下方放單季營收，是為了看利潤率變化時營收是增是減：毛利＝營收 × 毛利率。${low ? '低於 −100% 的季超出圖外，請看數字表。' : ''}`,
-    table: { cols: ['季', '營收', '年增', '毛利率', '比去年同期', '營益率', '比去年同期'], rows: [...R].reverse().map((r) => [r.key, yi(r.rev), spct(r.revYoY), pct(r.gm) + XS[r.xgm], pt(r.dgm), pct(r.om) + XS[r.xom], pt(r.dom)]) },
+    foot: `${lv ? `<b>${lv.key}*（虛線柱）是即時公告</b>${lv.at ? `（${esc(lv.at.slice(0, 16))} 公布）` : ''}：用公告的年初累計減前幾季得出，正式財報進來後會自動換掉。驗證時 99% 和正式財報相同，少數公司因更正前幾季財報會不同。其他圖還沒有這一季。<br>` : ''}▲＝比去年同期高、▼＝比去年同期低。驗證結果：看「比去年同期好多少」有參考價值，看「數字多高」沒有。<br>紅圈＝創 8 季新高、綠圈＝創 8 季新低，規則和「財報公告追蹤」相同（當季要嚴格高於或低於前 7 季）。兩個記號都驗證過有參考價值，但差距是平均值，不是每檔都有效，而且創新高的公司股價常已先漲一段。下方放單季營收，是為了看利潤率變化時營收是增是減：毛利＝營收 × 毛利率。${low ? '低於 −100% 的季超出圖外，請看數字表。' : ''}`,
+    table: { cols: ['季', '營收', '年增', '毛利率', '比去年同期', '營益率', '比去年同期'], rows: [...R].reverse().map((r) => [r.key + (isLive(r) ? '*' : ''), yi(r.rev), spct(r.revYoY), pct(r.gm) + XS[r.xgm], pt(r.dgm), pct(r.om) + XS[r.xom], pt(r.dom)]) },
   });
 }
 
