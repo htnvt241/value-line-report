@@ -44,7 +44,7 @@ function thermoText() {
   s += `\n溫度 ${n0(now.t)}｜寬度 ${n0(now.br, '%')}｜VIX ${n0(now.vx)}`;
   s += `\n融資餘額（含 ETF）一年增減 ${now.mg == null ? '資料不足' : `${now.mg > 0 ? '+' : ''}${now.mg}%`}${now.mg != null && now.mgD ? `（${md(now.mgD)} 資料）` : ''}`;
   if (now.mg == null) s += '\n❗ 今天抓不到融資資料，融資提醒無法判斷';
-  else if (now.mgD !== now.d) s += `\n❗ <b>融資不是當天的</b>：${md(now.d)} 的融資還沒公布，上面${now.mgD ? `用的是 ${md(now.mgD)}` : '是較早'}的資料`;
+  else if (now.mgD !== now.d) s += `\n❗ <b>融資不是當天的</b>：${md(now.d)} 的融資還沒公布，上面${now.mgD ? `用的是 ${md(now.mgD)} ` : '是較早'}的資料`;
   if (now.ixD !== now.d) s += `\n❗ 加權指數不是當天的，寬度背離僅供參考`;
   for (const a of j.alerts) s += `\n⚠️ 留意：${a}`;
   return s;

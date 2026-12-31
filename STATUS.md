@@ -1,6 +1,6 @@
 # 目前狀態與待辦
 
-最後更新：2026-12-27
+最後更新：2026-12-31
 
 詳細規格在 Claude 專案文件：盈再表規格、盈再表Excel公式、治理警訊規格、台股到價清單規格。
 
@@ -13,9 +13,9 @@
 | 盈再表 | 依洪瑞泰 Excel（盈再表250702.xlsm）公式；台股常利用觀測站 XBRL 異常利益；查詢紀錄每頁 10 檔、最多 5 頁；右側面板「還原股價／基本資料／Profile」（Profile 中文翻譯） |
 | 財報圖表 | 2026-12-27 上線，只有台股，6 張圖；規則見 docs/財報圖表-規格.md。資料讀 tw-stock-data |
 | 比對清單（compare.html） | 28 檔（美股 16、台股 12），方法相同 27／28，平均誤差 7.7 個百分點（2026-12-03） |
-| 台股到價清單 | GitHub Actions 批次（tw-alerts，每 3 小時）＋ Telegram 通知；測試訊息已成功收到 |
+| 台股到價清單 | GitHub Actions 批次（tw-alerts，每 3 小時）＋ Telegram 通知（tw-evening，交易日約 21:20，當天收盤與融資；缺資料時註明） |
 | 大盤溫度計 | 頁面已完成（PR #26），資料尚在建檔中（見下方） |
-| Cloudflare Worker | version 4（含 /mops/xbrl、翻譯）；worker.js 有改動時需手動貼到 Cloudflare 再 Deploy |
+| Cloudflare Worker | 程式為 version 5（新增準時觸發傍晚通知），待使用者部署並設定 GITHUB_TOKEN 與 Cron；worker.js 有改動時需手動貼到 Cloudflare 再 Deploy |
 
 ## 資料檢查分頁（2026-12-21 上線）
 

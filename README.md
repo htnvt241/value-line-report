@@ -42,7 +42,7 @@ js/fin-view.js             財報圖表畫面（點到分頁才載入）
 js/theme.js                日間／夜間切換（全站，顏色在 style.css 開頭）
 tools/bump-version.sh      改完網站後執行：更新檔案版本號，避免瀏覽器拿到「新網頁＋舊程式」
 js/render.js / main.js     畫面
-worker/                    Cloudflare Worker（美股用的資料轉送）
+worker/                    Cloudflare Worker（美股用的資料轉送、準時觸發傍晚通知）
 ```
 
 ## 部署
@@ -50,6 +50,7 @@ worker/                    Cloudflare Worker（美股用的資料轉送）
 1. **網站**：GitHub repo → Settings → Pages → Source 選 `Deploy from a branch`，Branch 選 `main`、資料夾 `/ (root)`。
 2. **Worker**（美股才需要）：Cloudflare 後台 → Workers & Pages → Create → Worker → 名稱 `value-line-report` → 把 `worker/worker.js` 的內容貼進編輯器 → Deploy。
    - 建議到 Worker 的 Settings → Variables 新增 `SEC_UA`，值填 `value-line-report 你的email`（SEC 要求附聯絡方式）。
+   - 準時觸發 Telegram：Settings → Variables and Secrets 新增密鑰 `GITHUB_TOKEN`（fine-grained token，只選這個 repo、Actions 讀寫）；Settings → Triggers 新增 Cron `5,12 13 * * MON-FRI`（UTC，＝台灣平日 21:05、21:12）。
 3. 把 Worker 網址（`https://value-line-report.xxx.workers.dev`）填進 `js/config.js` 的 `WORKER_URL`。
 
 ## 治理警訊規則摘要
@@ -245,11 +246,14 @@ worker/                    Cloudflare Worker（美股用的資料轉送）
 - 結論：第 3 張圖採用即時營收、毛利率、營益率，標 * 與虛線柱；EPS 不採用（增資、減資、面額變更時各季股數不同，累計不能直接相減）。
 - 限制：只比對了一季；不符的公司（例如永崴投控、正崴、閎康）差距可能很大，原因未逐一查證；第 4 季要減三季，誤差可能不同，2027 年 3 月底年報期限後應重跑一次。
 
-### 2026-12-31 Telegram 通知最早能提早到幾點（現況是隔天早上才送；可提早，尚未修改）
+### 2026-12-31 Telegram 通知最早能提早到幾點（已採用：改為交易日約 21:20 送出）
 
 - 做法：查 tw-alerts 最近 80 次左右的執行紀錄與每次存檔的資料日期（12/3～12/31），並查各來源公布的更新時間。
 - 現況：最近 10 次自動通知都在台灣時間 06:31～10:06 送出，內容是前一個交易日的收盤；12/12 之後沒有一次在晚上送出。
 - 原因 (1)：證交所 OpenAPI 的 STOCK_DAY_ALL 當晚仍是前一天，最晚看到隔天 05:22 開始的批次還沒更新，最早看到 06:27 開始的批次才有。櫃買中心 OpenAPI 則是 15:18 還沒有、16:55 已有當天資料。
 - 原因 (2)：GitHub 排程會延遲約 0.5～2 小時，也常跳過（12/29、12/30 傍晚都沒有執行）。
-- 其他來源：證交所網站版 STOCK_DAY_ALL（www.twse.com.tw/rwd/zh/afterTrading）12/30 20:48 已是當天資料，更早的時間尚未實測；FinMind 文件寫股價與加權指數 17:30、大盤融資 21:00 更新；VIX 用前一個美股交易日，不受影響。
-- 結論：融資用前一日，約 17:35 開始、18:00 前後送達；融資也要當天，約 21:05 開始、21:20 前後送達。兩者都要改用證交所網站版來源，並改由準時的排程觸發。17:35 證交所網站版是否已更新，上線前要先實測。
+- 其他來源：證交所網站版 STOCK_DAY_ALL（www.twse.com.tw/rwd/zh/afterTrading）12/30 20:48 已是當天資料，12/31 18:03 實測收盤行情（MI_INDEX）也已是當天資料；FinMind 文件寫股價與加權指數 17:30、大盤融資 21:00 更新；VIX 用前一個美股交易日，不受影響。
+- 核對：證交所網站 12/30 融資金額 420,268,850 仟元，和 FinMind 的 420,268,850,000 元相同，可互為備援。
+- 結論：不用融資的話 18:00 前後就能送；使用者選擇融資也要當天，所以定在 21:20 前後（方案 B）。21:19 融資還沒公布仍照常送出，訊息註明融資是哪一天的資料。
+- 做法：tools/batch/close-src.mjs（交易所網站版來源）、wait-close.mjs（等資料）、.github/workflows/tw-evening.yml（傍晚通知）、worker/worker.js（21:05、21:12 準時觸發）。tw-alerts.yml 只在 21:35 以後補送沒送成功的。
+- 試跑（12/31 18:09，只印出不傳送）：計算約 15 秒；融資未公布、上櫃舊資料、上市抓不到、FinMind 失效四種情況都會註明。

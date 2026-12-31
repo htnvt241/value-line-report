@@ -1,10 +1,10 @@
-// 傍晚通知專用：等到台灣時間 21:05，再等當天融資公布；最晚 21:14 就往下走（確保約 21:20 送出）。
+// 傍晚通知專用：等到台灣時間 21:15，再等當天融資公布；最晚 21:19 就往下走（計算約 15 秒，確保約 21:20 送出）。
 // 結果寫到 GITHUB_OUTPUT：go＝1 繼續、0 不用做（週末、休市、今天已通知過）
 import fs from 'node:fs';
 import path from 'node:path';
 import { twNow, twToday, twseClose, tpexClose, twseMargin } from './close-src.mjs';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const START = process.env.START || '21:05', LAST = process.env.LAST || '21:14';
+const START = process.env.START || '21:15', LAST = process.env.LAST || '21:19';
 const hm = () => twNow().toISOString().slice(11, 16);
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const finish = (go, why) => { console.log(`${hm()} ${why}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `go=${go}\n`); process.exit(0); };

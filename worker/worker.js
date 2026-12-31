@@ -146,15 +146,40 @@ async function fetchXbrl(r) {
   return null;
 }
 
+// ===== 準時觸發 Telegram 通知 =====
+// Cloudflare 的「Cron 觸發」在台灣時間平日 21:05、21:12 呼叫這裡 → 啟動 GitHub Actions 的 tw-evening.yml（約 21:20 送出）。
+// 第二次是備援：同一天只會送一次，重複啟動不會重複通知。
+// 需要在 Cloudflare 後台設定密鑰 GITHUB_TOKEN（只給 value-line-report 這個 repo 的 Actions 讀寫權限），不要寫在程式裡。
+const DISPATCH = 'https://api.github.com/repos/htnvt241/value-line-report/actions/workflows/tw-evening.yml/dispatches';
+async function startEvening(env) {
+  if (!env.GITHUB_TOKEN) throw new Error('還沒設定 GITHUB_TOKEN');
+  for (let i = 0; i < 3; i++) {
+    let msg;
+    try {
+      const r = await fetch(DISPATCH, {
+        method: 'POST', body: JSON.stringify({ ref: 'main' }),
+        headers: { 'Authorization': `Bearer ${env.GITHUB_TOKEN}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'value-line-report-worker', 'Content-Type': 'application/json' },
+      });
+      if (r.ok) { console.log('已啟動 tw-evening'); return; }
+      msg = `HTTP ${r.status} ${(await r.text()).slice(0, 200)}`;
+    } catch (e) { msg = e.message; }
+    console.log('啟動失敗：' + msg);
+    if (i === 2) throw new Error(msg);
+    await new Promise((res) => setTimeout(res, 5000));
+  }
+}
+
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 export default {
+  async scheduled(event, env, ctx) { await startEvening(env); },
+
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS });
 
     const url = new URL(request.url);
-    if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'value-line-report worker', version: 4 });
+    if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'value-line-report worker', version: 5, evening: !!env.GITHUB_TOKEN });
     const r = route(url);
     if (!r) return new Response('Not found', { status: 404, headers: CORS });
 

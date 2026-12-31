@@ -1,3 +1,7 @@
 name = "value-line-report"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+
+# 台灣時間平日 21:05、21:12（UTC 13:05、13:12）啟動傍晚通知
+[triggers]
+crons = ["5,12 13 * * MON-FRI"]
