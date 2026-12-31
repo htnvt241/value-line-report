@@ -1,6 +1,8 @@
 // 台股到價清單 → Telegram 通知
 // 規則：清單（買點或賣點）有股票 → 每個交易日收盤資料更新後通知一次；
 //       訊息最前面附「今日大盤溫度計」（規則見 js/thermo-signal.js）；
+//       時間：交易日約 21:20 由 tw-evening.yml 送出（EVENING=1）；沒送成功時，tw-alerts.yml 在 21:35 以後補送。
+//       21:20 時融資等資料還沒到，照樣送出，並在訊息註明是哪一天的資料；
 //       清單是空的 → 只在每週五（台灣時間）通知一次「本週無到價股票」。
 // 需要 GitHub Secrets：TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID；沒設定就略過。
 import fs from 'node:fs';
@@ -27,6 +29,7 @@ const px = (v) => (v >= 1000 ? Math.round(v).toLocaleString() : (+v).toFixed(v >
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const lines = (rows, f) => rows.slice(0, MAX).map(f).join('\n') + (rows.length > MAX ? `\n…等共 ${rows.length} 檔` : '');
 
+const md = (x) => `${+x.slice(5, 7)}/${+x.slice(8, 10)}`; // 2026-12-31 → 12/31
 // 今日大盤溫度計：放在訊息最前面。判斷規則在 js/thermo-signal.js（和網站共用）
 function thermoText() {
   const head = '<b>今日大盤溫度計(盈再表)</b>';
@@ -39,6 +42,10 @@ function thermoText() {
   const n0 = (v, u = '') => (v == null ? '資料不足' : `${Math.round(v * 10) / 10}${u}`);
   let s = `${head}\n${j.icon} <b>${j.name}</b>：${j.text}`;
   s += `\n溫度 ${n0(now.t)}｜寬度 ${n0(now.br, '%')}｜VIX ${n0(now.vx)}`;
+  s += `\n融資餘額（含 ETF）一年增減 ${now.mg == null ? '資料不足' : `${now.mg > 0 ? '+' : ''}${now.mg}%`}${now.mg != null && now.mgD ? `（${md(now.mgD)} 資料）` : ''}`;
+  if (now.mg == null) s += '\n❗ 今天抓不到融資資料，融資提醒無法判斷';
+  else if (now.mgD !== now.d) s += `\n❗ <b>融資不是當天的</b>：${md(now.d)} 的融資還沒公布，上面${now.mgD ? `用的是 ${md(now.mgD)}` : '是較早'}的資料`;
+  if (now.ixD !== now.d) s += `\n❗ 加權指數不是當天的，寬度背離僅供參考`;
   for (const a of j.alerts) s += `\n⚠️ 留意：${a}`;
   return s;
 }
@@ -59,9 +66,17 @@ function buyText(buy) {
 }
 
 const TEST = process.env.NOTIFY_TEST === '1'; // 手動測試：不管規則，直接傳目前的清單（不更新紀錄）
+const EVENING = process.env.EVENING === '1';
+// 平常的批次只在「該交易日 21:35 以後」補送，避免搶在 21:20 的正式通知之前送出
+const due = EVENING || Date.now() >= Date.parse(`${priceDate}T21:35:00+08:00`);
 let text = null;
-if (TEST || (hasList && otcOK && st.lastPriceDate !== priceDate)) {
+if (EVENING && !TEST && priceDate !== todayTW && st.lastNotice !== todayTW) {
+  // 21:20 還抓不到今天的上市收盤：先說明，不拿舊資料充數；之後批次抓到會補送完整內容
+  text = `❗ <b>今天（${md(todayTW)}）的上市收盤資料還抓不到</b>，暫時無法計算到價清單與大盤溫度計。抓到後會自動補送。`;
+  st.lastNotice = todayTW;
+} else if (TEST || (hasList && due && (otcOK || EVENING) && st.lastPriceDate !== priceDate)) {
   text = `<b>盈再表到價清單</b>（${priceDate} 收盤，市值前 ${d.top} 名，已算 ${d.covered} 檔）\n`;
+  if (!otcOK) text += `❗ <b>上櫃股價不是當天的</b>：${md(priceDate)} 上櫃收盤還抓不到，上櫃股票用的是 ${md(d.priceDate['上櫃'])} 收盤\n`;
   text += buyText(d.buy);
   if (d.near.length) text += `\n\n⚪ 股價≤淑價但未合格：${d.near.length} 檔`;
   text += `\n\n🔴 <b>賣點：股價≥貴價 ${d.sell.length} 檔</b>\n` + (d.sell.length ? lines(d.sell, (r) => `${r.id} ${esc(r.name)}　${px(r.close)}（貴 ${px(r.pricey)}）預期報酬 ${pct(r.ret)}`) : '無');
@@ -72,7 +87,8 @@ if (TEST || (hasList && otcOK && st.lastPriceDate !== priceDate)) {
   st.lastWeeklyEmpty = todayTW;
 }
 if (!text) { console.log('這次不用通知'); process.exit(0); }
-text = text.startsWith('🧪') ? text.replace('\n', `\n${thermoText()}\n\n`) : `${thermoText()}\n\n${text}`;
+const notice = text.startsWith('❗');
+if (!notice) text = text.startsWith('🧪') ? text.replace('\n', `\n${thermoText()}\n\n`) : `${thermoText()}\n\n${text}`;
 if (process.env.DRY_RUN === '1') { console.log(text); process.exit(0); } // 只印出內容，不傳送、不更新紀錄
 
 const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {

@@ -14,6 +14,7 @@ const { loadTW, fm } = await import(path.join(ROOT, 'js/data-tw.js'));
 const { attachTwUnusual } = await import(path.join(ROOT, 'js/twxbrl.js'));
 const { historySteps } = await import(path.join(ROOT, 'js/yrz.js'));
 const { splitMismatch } = await import(path.join(ROOT, 'js/twsplit.js'));
+const { twseMargin } = await import(path.join(ROOT, 'tools/batch/close-src.mjs'));
 const { divergence } = await import(path.join(ROOT, 'js/thermo-signal.js'));
 
 const POOL = +(process.env.POOL || 500);
@@ -170,6 +171,8 @@ const old = (() => { try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } ca
 const oldWk = new Map((old.weeks || []).map((w) => [w.d, w]));
 const mgRaw = (await fm('TaiwanStockTotalMarginPurchaseShortSale', null, '2012-01-01', TOKEN).catch((e) => { console.log('融資抓取失敗：' + e.message); return []; }))
   .filter((r) => r.name === 'MarginPurchaseMoney' && r.TodayBalance > 0).map((r) => [r.date, r.TodayBalance]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+// FinMind 還沒有最新交易日的融資時，改向證交所網站要（數字相同，單位都是元）
+if (dTw && mgRaw.length && mgRaw[mgRaw.length - 1][0] < dTw && Date.parse(dTw + 'T20:00:00+08:00') <= Date.now()) mgRaw.push(...(await twseMargin(dTw)).rows);
 const vxRaw = await fetch('https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv', { signal: AbortSignal.timeout(60000) })
   .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
   .then((t) => t.trim().split(/\r?\n/).slice(1).map((l) => { const c = l.split(','), [m, dd, y] = c[0].split('/'); return [`${y}-${m}-${dd}`, +c[4]]; }).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x[0]) && x[1] > 0))
@@ -179,6 +182,13 @@ const lastLE = (arr, d, lim) => { let lo = 0, hi = arr.length - 1, a = null; whi
 const back = (d, n) => new Date(Date.parse(d) - n * 86400000).toISOString().slice(0, 10);
 const mgAt = (d) => { const a = lastLE(mgRaw, d, 10), b = lastLE(mgRaw, back(d, 364), 14); return a && b ? +((a[1] / b[1] - 1) * 100).toFixed(1) : null; };
 // 美股收盤比台股晚：台股 d 日收盤時，只知道 d 日「以前」的 VIX，所以用前一個美股交易日（避免偷看未來）
+// FinMind 完全抓不到（例如額度用完）→ 只算最新交易日：向證交所要「最近一天」與「364 天前」的融資
+const mgAlt = await (async () => {
+  if (mgRaw.length || !dTw) return null;
+  const find = async (d, n) => { for (let i = 0; i < n; i++) { const r = await twseMargin(back(d, i)); if (r.rows.length) return r.rows[0]; if (!r.ok) return null; } return null; };
+  const a = await find(dTw, 6), b = a && await find(back(dTw, 364), 8);
+  return a && b ? { d: a[0], v: +((a[1] / b[1] - 1) * 100).toFixed(1) } : null;
+})();
 const vxAt = (d) => lastLE(vxRaw, back(d, 1), 10);
 const hist = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data/thermo-hist.json'), 'utf8')).weeks; } catch { return []; } })(); // 2000～2017/3（研究資料，固定不變）
 const weeks = [];
@@ -201,7 +211,7 @@ for (const [d] of ref ? ref.w : []) {
   const rvs = bt.map((r) => (revMom[r.id] ? revAt(revMom[r.id], d) : null)).filter((v) => v != null);
   const rd = rvs.length >= 100 ? +(rvs.filter(Boolean).length / rvs.length * 100).toFixed(1) : null;
   const x0 = lastLE(taiex, d, 6), ix = x0 && wkOf(x0[0]) === wkOf(d) ? x0[1] : (oldWk.get(d) || {}).ix ?? null; // 加權指數抓不到時沿用上次存檔
-  const mg = mgRaw.length ? mgAt(d) : (oldWk.get(d) || {}).mg ?? null, vx = vxRaw.length ? (vxAt(d) || [])[1] ?? null : (oldWk.get(d) || {}).vx ?? null;
+  const mg = mgRaw.length ? mgAt(d) : (d === dTw && mgAlt ? mgAlt.v : (oldWk.get(d) || {}).mg ?? null), vx = vxRaw.length ? (vxAt(d) || [])[1] ?? null : (oldWk.get(d) || {}).vx ?? null;
   weeks.push({
     d, ix, mg, vx, dv: divergence([...hist, ...weeks].slice(-60), ix, br), t: temp == null ? null : +temp.toFixed(1), br, rd, n: u.length, np: pcts.length,
     b: +(below.length / u.length * 100).toFixed(1), a: +(above.length / u.length * 100).toFixed(1), er: +(er * 100).toFixed(2),
@@ -213,7 +223,9 @@ const now = (() => {
   const w = weeks[weeks.length - 1], v = w && (vxRaw.length ? vxAt(w.d) : null);
   if (!w || !dTw || (snapW[wkOf(dTw)] || {}).d !== dTw || w.d !== dTw || w.t == null || w.n < TOP * 0.9 || w.np < TOP * 0.8) return null;
   const { d, t, br, ix, vx, mg, dv, rd, n, np, b, a } = w;
-  return { d, t, br, ix, vx, vxD: v ? v[0] : (old.now || {}).vxD ?? null, mg, dv, rd, n, np, b, a };
+  // mgD、ixD＝融資、加權指數實際是哪一天的資料（通知用來註明不是當天的）
+  const mgD = (mg != null && mgRaw.length && (lastLE(mgRaw, d, 10) || [])[0]) || (mgAlt && mgAlt.d) || (old.now && old.now.d === d && old.now.mgD) || null, ixD = (lastLE(taiex, d, 6) || [])[0] || null;
+  return { d, t, br, ix, vx, vxD: v ? v[0] : (old.now || {}).vxD ?? null, mg, mgD, ixD, dv, rd, n, np, b, a };
 })();
 console.log('今日溫度：', JSON.stringify(now));
 const approxBefore = (() => { const ys = files.map((s) => s.xbrlFrom).filter(Boolean).sort((a, b) => a - b); return ys.length ? ys[Math.floor(ys.length / 2)] : null; })();

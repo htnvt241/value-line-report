@@ -33,20 +33,16 @@ jobs:
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
         run: node tools/batch/tw-thermo.mjs
-      - name: Telegram 通知
+      - name: Telegram 補送（正式通知在 tw-evening.yml 約 21:20；沒送成功才在這裡補）
         if: always()
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NOTIFY_TEST: ${{ github.event.inputs.notify_test }}
-        run: node tools/batch/notify.mjs
+        run: |
+          git fetch -q --depth=1 origin main && git show origin/main:data/notify-state.json > data/notify-state.json
+          node tools/batch/notify.mjs
       - name: 存檔
         if: always()
-        run: |
-          git config user.name "tw-alerts bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add data/
-          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
-          git commit -m "更新台股到價清單 $(date -u +%F)"
-          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
+        run: bash tools/batch/save-data.sh batch "更新台股到價清單 $(date -u +%F)"

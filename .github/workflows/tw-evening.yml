@@ -1,0 +1,56 @@
+# 每個交易日約 21:20（台灣時間）送出 Telegram：今日大盤溫度計＋盈再表到價清單
+# 準時觸發靠 Cloudflare Worker（21:00 呼叫 workflow_dispatch）。GitHub 自己的排程常延遲、跳過，所以下面多排幾個較早的當備援：
+# 提早啟動的會等到 21:05，再等當天融資；21:14 還沒公布就先送，訊息註明融資是哪一天的。同一天只會送一次。
+name: tw-evening
+on:
+  schedule:
+    - cron: '20 10 * * 1-5'
+    - cron: '25 11 * * 1-5'
+    - cron: '20 12 * * 1-5'
+    - cron: '3 13 * * 1-5'
+  workflow_dispatch:
+concurrency: { group: tw-evening, cancel-in-progress: false }
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: main }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: 等當天資料到齊（最晚 21:14）
+        id: wait
+        run: node tools/batch/wait-close.mjs
+      - name: 取得最新程式與財報（等待期間可能有更新）
+        if: steps.wait.outputs.go == '1'
+        run: git fetch -q --depth=1 origin main && git reset -q --hard origin/main
+      - name: 計算到價清單（只更新股價，不重算財報）
+        if: steps.wait.outputs.go == '1'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          BUDGET: '0'
+          TRIES: '1'
+        run: node tools/batch/tw-alerts.mjs
+      - name: 大盤溫度計彙總
+        if: steps.wait.outputs.go == '1'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: node tools/batch/tw-thermo.mjs
+      - name: Telegram 通知
+        if: steps.wait.outputs.go == '1'
+        continue-on-error: true
+        env:
+          EVENING: '1'
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node tools/batch/notify.mjs
+      - name: 存檔
+        if: always() && steps.wait.outputs.go == '1'
+        run: bash tools/batch/save-data.sh evening "傍晚更新台股到價清單與通知 $(date -u +%F)"

@@ -18,10 +18,13 @@ const { buildYrz, YRZ, historySteps } = await import(path.join(ROOT, 'js/yrz.js'
 const { splitMismatch } = await import(path.join(ROOT, 'js/twsplit.js'));
 const { cycleRisk } = await import(path.join(ROOT, 'tools/batch/cycle-risk.mjs'));
 
+const { twNow, twToday, twseClose, tpexClose } = await import(path.join(ROOT, 'tools/batch/close-src.mjs'));
+
 const TOP = +(process.env.TOP || 200);          // 到價清單看市值前幾名
 const UNIVERSE = +(process.env.UNIVERSE || 500); // 財報資料準備到前幾名（大盤溫度計的候選池）
 const TOKEN = process.env.FINMIND_TOKEN || '';
-const BUDGET = +(process.env.BUDGET || '') || (TOKEN ? 60 : 20);
+const BUDGET = /^\d+$/.test(process.env.BUDGET || '') ? +process.env.BUDGET : TOKEN ? 60 : 20; // 傍晚通知填 0：只更新股價與清單，不重算財報
+const TRIES = +(process.env.TRIES || 5);
 const MAX_MINUTES = +(process.env.MAX_MINUTES || 28); // 超過這個時間就不再開始算新的一檔（避免一次跑太久） // 這次最多更新幾檔財報
 const STALE_DAYS = +(process.env.STALE_DAYS || 7);        // 財報資料超過幾天就重算
 const FUND = path.join(ROOT, 'data/tw-fund.json');
@@ -35,12 +38,12 @@ const rocDate = (s) => (s && /^\d{7}$/.test(s) ? `${+s.slice(0, 3) + 1911}-${s.s
 const ymd = (s) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null);
 // 證交所／櫃買中心的 OpenAPI 偶爾會暫時連不上：最多試 5 次（間隔 5、10、20、40 秒），每次最多等 60 秒
 async function getJSON(u) {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < TRIES; i++) {
     try {
       const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (value-line-report batch)' }, signal: AbortSignal.timeout(60000) });
       if (r.ok) { const j = await r.json(); if (Array.isArray(j) && j.length) return j; }
     } catch {}
-    if (i < 4) await new Promise((res) => setTimeout(res, 5000 * 2 ** i));
+    if (i < TRIES - 1) await new Promise((res) => setTimeout(res, 5000 * 2 ** i));
   }
   throw new Error('抓不到 ' + u);
 }
@@ -48,17 +51,28 @@ async function getJSON(u) {
 const SNAP = path.join(ROOT, 'data/tw-universe-src.json');
 const snap = fs.existsSync(SNAP) ? JSON.parse(fs.readFileSync(SNAP, 'utf8')) : {};
 const stale = [];
-async function src(key, u) {
-  try { const j = await getJSON(u); snap[key] = j; return j; }
+const maxDate = (a) => (a || []).reduce((m, x) => (x.Date > m ? x.Date : m), '');
+// site＝交易所網站版（收盤後當天就有）；下午 2 點以後先試它，沒有再用 OpenAPI（證交所 OpenAPI 隔天早上才更新）
+async function src(key, u, site) {
+  if (site && twNow().getUTCHours() >= 14) {
+    const r = await site(twToday());
+    if (r.rows.length > 500) { snap[key] = r.rows; return r.rows; }
+  }
+  try {
+    const j = await getJSON(u);
+    // OpenAPI 比上次存的還舊（例如半夜還沒更新）→ 保留較新的，不倒退
+    if (site && snap[key] && maxDate(j) < maxDate(snap[key])) return snap[key];
+    snap[key] = j; return j;
+  }
   catch (e) { if (snap[key]) { stale.push(key); console.log(`${u} 抓不到，改用上次的資料`); return snap[key]; } throw e; }
 }
 
 // ===== (1) 全市場名單與市值 =====
 async function universe() {
   const [twDay, twBasic, otcDay, otcBasic] = await Promise.all([
-    src('twDay', 'https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'),
+    src('twDay', 'https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL', twseClose),
     src('twBasic', 'https://openapi.twse.com.tw/v1/opendata/t187ap03_L'),
-    src('otcDay', 'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'),
+    src('otcDay', 'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes', tpexClose),
     src('otcBasic', 'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O'),
   ]);
   // 只存需要的欄位，檔案小一點
