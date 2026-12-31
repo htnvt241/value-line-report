@@ -1,0 +1,33 @@
+name: probe-close-time
+on:
+  push:
+    branches: [probe-sources]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+      TELEGRAM_BOT_TOKEN: x
+      TELEGRAM_CHAT_ID: x
+      DRY_RUN: '1'
+      EVENING: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: START=17:30 LAST=17:31 node tools/batch/wait-close.mjs
+      - run: time BUDGET=0 TRIES=1 node tools/batch/tw-alerts.mjs
+      - run: time node tools/batch/tw-thermo.mjs
+      - run: echo "=== A 正常"; node tools/batch/notify.mjs
+      - run: echo "=== B 平常批次現在不該搶送"; EVENING=0 node tools/batch/notify.mjs
+      - run: |
+          echo "=== C FinMind 失效時"
+          cp -r data /tmp/d; FINMIND_TOKEN=bad node tools/batch/tw-thermo.mjs; node tools/batch/notify.mjs | head -8; rm -rf data; cp -r /tmp/d data
+      - run: |
+          echo "=== D 上櫃是舊資料"
+          sed -i 's/"上櫃": "2026-12-31"/"上櫃": "2026-12-30"/' data/tw-alerts.json; node tools/batch/notify.mjs | head -9
+          echo "=== E 上市抓不到"
+          git checkout -q data/tw-alerts.json; node tools/batch/notify.mjs
