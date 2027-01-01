@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-01T07:43:32.242Z",
+ "generatedAt": "2027-01-01T17:42:47.557Z",
  "priceDate": {
   "上市": "2026-12-31",
   "上櫃": "2026-12-31"
@@ -564,6 +564,24 @@
    "industry": "電子零組件業"
   },
   {
+   "id": "6510",
+   "name": "精測",
+   "market": "上櫃",
+   "rank": 181,
+   "mcap": 561,
+   "close": 1705,
+   "cheap": 335.94,
+   "pricey": 857.47,
+   "method": "IRR",
+   "ret": -0.0913,
+   "reinvest": -0.147,
+   "payMin": 0.503,
+   "profitT": 1667,
+   "roe": 0.132,
+   "lastQ": "2026Q3",
+   "industry": "半導體業"
+  },
+  {
    "id": "2049",
    "name": "上銀",
    "market": "上市",
@@ -580,24 +598,6 @@
    "roe": 0.058,
    "lastQ": "2026Q3",
    "industry": "電機機械"
-  },
-  {
-   "id": "6510",
-   "name": "精測",
-   "market": "上櫃",
-   "rank": 181,
-   "mcap": 561,
-   "close": 1705,
-   "cheap": 337.12,
-   "pricey": 860.85,
-   "method": "IRR",
-   "ret": -0.0908,
-   "reinvest": -0.146,
-   "payMin": 0.502,
-   "profitT": 1669,
-   "roe": 0.133,
-   "lastQ": "2026Q3",
-   "industry": "半導體業"
   },
   {
    "id": "8046",
