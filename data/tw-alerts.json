@@ -1,11 +1,11 @@
 {
- "generatedAt": "2027-01-01T17:42:47.557Z",
+ "generatedAt": "2027-01-02T00:11:37.489Z",
  "priceDate": {
   "上市": "2026-12-31",
   "上櫃": "2026-12-31"
  },
  "top": 200,
- "covered": 184,
+ "covered": 183,
  "rule": {
   "minRet": 0.15,
   "maxReinvest": 0.8,
@@ -318,14 +318,14 @@
    "rank": 193,
    "mcap": 526,
    "close": 275,
-   "cheap": 33.65,
-   "pricey": 81.9,
+   "cheap": 33.63,
+   "pricey": 81.58,
    "method": "IRR",
-   "ret": -0.1576,
+   "ret": -0.1583,
    "reinvest": -0.008,
-   "payMin": 0.79,
+   "payMin": 0.904,
    "profitT": 941,
-   "roe": 0.204,
+   "roe": 0.205,
    "lastQ": "2026Q3",
    "industry": "通信網路業"
   },
@@ -762,6 +762,24 @@
    "industry": "電機機械"
   },
   {
+   "id": "1815",
+   "name": "富喬",
+   "market": "上櫃",
+   "rank": 190,
+   "mcap": 530,
+   "close": 86.2,
+   "cheap": 16.61,
+   "pricey": 50.81,
+   "method": "PER",
+   "ret": -0.0639,
+   "reinvest": 2.012,
+   "payMin": null,
+   "profitT": 1777,
+   "roe": 0.083,
+   "lastQ": "2026Q3",
+   "industry": "電子零組件業"
+  },
+  {
    "id": "1303",
    "name": "南亞",
    "market": "上市",
@@ -796,24 +814,6 @@
    "roe": 0.301,
    "lastQ": "2026Q3",
    "industry": "半導體業"
-  },
-  {
-   "id": "1815",
-   "name": "富喬",
-   "market": "上櫃",
-   "rank": 190,
-   "mcap": 530,
-   "close": 86.2,
-   "cheap": 23.18,
-   "pricey": 60.55,
-   "method": "IRR",
-   "ret": -0.0477,
-   "reinvest": 1.337,
-   "payMin": null,
-   "profitT": 2494,
-   "roe": 0.119,
-   "lastQ": "2026Q3",
-   "industry": "電子零組件業"
   },
   {
    "id": "6415",
@@ -870,24 +870,6 @@
    "industry": "電子零組件業"
   },
   {
-   "id": "1717",
-   "name": "長興",
-   "market": "上市",
-   "rank": 180,
-   "mcap": 564,
-   "close": 47.6,
-   "cheap": 11.46,
-   "pricey": 35.05,
-   "method": "PER",
-   "ret": -0.0375,
-   "reinvest": 1.218,
-   "payMin": 0.576,
-   "profitT": 1812,
-   "roe": 0.05,
-   "lastQ": "2026Q3",
-   "industry": "化學工業"
-  },
-  {
    "id": "6531",
    "name": "愛普",
    "market": "上市",
@@ -930,13 +912,13 @@
    "rank": 172,
    "mcap": 599,
    "close": 237,
-   "cheap": 66.04,
-   "pricey": 186.89,
+   "cheap": 66.01,
+   "pricey": 186.61,
    "method": "IRR",
-   "ret": -0.0307,
-   "reinvest": 0.89,
-   "payMin": 0.414,
-   "profitT": 2043,
+   "ret": -0.0309,
+   "reinvest": 0.882,
+   "payMin": 0.411,
+   "profitT": 2050,
    "roe": 0.182,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
@@ -1320,6 +1302,24 @@
    "industry": "電子零組件業"
   },
   {
+   "id": "1717",
+   "name": "長興",
+   "market": "上市",
+   "rank": 180,
+   "mcap": 564,
+   "close": 47.6,
+   "cheap": 14.73,
+   "pricey": 45.07,
+   "method": "PER",
+   "ret": -0.0068,
+   "reinvest": 0.948,
+   "payMin": 0.54,
+   "profitT": 2186,
+   "roe": 0.064,
+   "lastQ": "2026Q3",
+   "industry": "化學工業"
+  },
+  {
    "id": "3045",
    "name": "台灣大",
    "market": "上市",
@@ -1376,34 +1376,6 @@
  ],
  "near": [
   {
-   "id": "2915",
-   "name": "潤泰全",
-   "market": "上市",
-   "rank": 187,
-   "mcap": 536,
-   "close": 48.55,
-   "cheap": 101.6,
-   "pricey": 298.56,
-   "method": "IRR",
-   "ret": 0.269,
-   "reinvest": 2.874,
-   "payMin": 0.182,
-   "profitT": 15472,
-   "roe": 0.117,
-   "lastQ": "2026Q3",
-   "industry": "貿易百貨",
-   "risk": {
-    "kind": "none",
-    "infl": 1.175,
-    "yoy": -0.529,
-    "swing": 2.992
-   },
-   "fails": [
-    "盈再率",
-    "配息率"
-   ]
-  },
-  {
    "id": "9945",
    "name": "潤泰新",
    "market": "上市",
@@ -1438,23 +1410,51 @@
    "rank": 189,
    "mcap": 532,
    "close": 178.5,
-   "cheap": 296.96,
-   "pricey": 908.39,
+   "cheap": 297.63,
+   "pricey": 910.46,
    "method": "PER",
-   "ret": 0.2255,
+   "ret": 0.2259,
    "reinvest": 0.004,
    "payMin": null,
-   "profitT": 19729,
-   "roe": 0.878,
+   "profitT": 19765,
+   "roe": 0.88,
    "lastQ": "2026Q3",
    "industry": "半導體業",
    "risk": {
     "kind": "hot",
-    "infl": 14.396,
+    "infl": 16.281,
     "yoy": 4.369,
-    "swing": 123.928
+    "swing": 558.564
    },
    "fails": [
+    "配息率"
+   ]
+  },
+  {
+   "id": "2915",
+   "name": "潤泰全",
+   "market": "上市",
+   "rank": 187,
+   "mcap": 536,
+   "close": 48.55,
+   "cheap": 76.48,
+   "pricey": 222.8,
+   "method": "IRR",
+   "ret": 0.2223,
+   "reinvest": 3.115,
+   "payMin": 0.204,
+   "profitT": 10985,
+   "roe": 0.099,
+   "lastQ": "2026Q3",
+   "industry": "貿易百貨",
+   "risk": {
+    "kind": "none",
+    "infl": 0.936,
+    "yoy": -0.529,
+    "swing": 3.587
+   },
+   "fails": [
+    "盈再率",
     "配息率"
    ]
   },
@@ -1691,6 +1691,11 @@
    "id": "4749",
    "name": "新應材",
    "reason": "資料不足"
+  },
+  {
+   "id": "2371",
+   "name": "大同",
+   "reason": "預期常利 ≤ 0"
   },
   {
    "id": "4919",
