@@ -1,11 +1,11 @@
 {
- "generatedAt": "2027-01-02T00:11:37.489Z",
+ "generatedAt": "2027-01-02T07:07:31.390Z",
  "priceDate": {
   "上市": "2026-12-31",
   "上櫃": "2026-12-31"
  },
  "top": 200,
- "covered": 183,
+ "covered": 184,
  "rule": {
   "minRet": 0.15,
   "maxReinvest": 0.8,
@@ -870,6 +870,24 @@
    "industry": "電子零組件業"
   },
   {
+   "id": "1717",
+   "name": "長興",
+   "market": "上市",
+   "rank": 180,
+   "mcap": 564,
+   "close": 47.6,
+   "cheap": 11.46,
+   "pricey": 35.05,
+   "method": "PER",
+   "ret": -0.0375,
+   "reinvest": 1.218,
+   "payMin": 0.576,
+   "profitT": 1812,
+   "roe": 0.05,
+   "lastQ": "2026Q3",
+   "industry": "化學工業"
+  },
+  {
    "id": "6531",
    "name": "愛普",
    "market": "上市",
@@ -912,13 +930,13 @@
    "rank": 172,
    "mcap": 599,
    "close": 237,
-   "cheap": 66.01,
-   "pricey": 186.61,
+   "cheap": 66.04,
+   "pricey": 186.89,
    "method": "IRR",
-   "ret": -0.0309,
-   "reinvest": 0.882,
-   "payMin": 0.411,
-   "profitT": 2050,
+   "ret": -0.0307,
+   "reinvest": 0.89,
+   "payMin": 0.414,
+   "profitT": 2043,
    "roe": 0.182,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
@@ -996,24 +1014,6 @@
    "industry": "電腦及週邊設備業"
   },
   {
-   "id": "3026",
-   "name": "禾伸堂",
-   "market": "上市",
-   "rank": 197,
-   "mcap": 514,
-   "close": 310,
-   "cheap": 83.06,
-   "pricey": 254.08,
-   "method": "PER",
-   "ret": -0.0246,
-   "reinvest": -0.203,
-   "payMin": 0.655,
-   "profitT": 2122,
-   "roe": 0.138,
-   "lastQ": "2026Q3",
-   "industry": "電子零組件業"
-  },
-  {
    "id": "2379",
    "name": "瑞昱",
    "market": "上市",
@@ -1082,6 +1082,24 @@
    "payMin": 0.477,
    "profitT": 25656,
    "roe": 0.59,
+   "lastQ": "2026Q3",
+   "industry": "電子零組件業"
+  },
+  {
+   "id": "3026",
+   "name": "禾伸堂",
+   "market": "上市",
+   "rank": 197,
+   "mcap": 514,
+   "close": 310,
+   "cheap": 85.17,
+   "pricey": 260.53,
+   "method": "PER",
+   "ret": -0.0215,
+   "reinvest": -0.201,
+   "payMin": 0.65,
+   "profitT": 2089,
+   "roe": 0.142,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
   },
@@ -1300,24 +1318,6 @@
    "roe": 0.182,
    "lastQ": "2026Q3",
    "industry": "電子零組件業"
-  },
-  {
-   "id": "1717",
-   "name": "長興",
-   "market": "上市",
-   "rank": 180,
-   "mcap": 564,
-   "close": 47.6,
-   "cheap": 14.73,
-   "pricey": 45.07,
-   "method": "PER",
-   "ret": -0.0068,
-   "reinvest": 0.948,
-   "payMin": 0.54,
-   "profitT": 2186,
-   "roe": 0.064,
-   "lastQ": "2026Q3",
-   "industry": "化學工業"
   },
   {
    "id": "3045",
@@ -1691,11 +1691,6 @@
    "id": "4749",
    "name": "新應材",
    "reason": "資料不足"
-  },
-  {
-   "id": "2371",
-   "name": "大同",
-   "reason": "預期常利 ≤ 0"
   },
   {
    "id": "4919",
